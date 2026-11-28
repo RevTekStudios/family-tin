@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% from 'forms.html' import action %}
+{% block body %}
+<h1>{{ invitation.name }}</h1>
+<p>{{ invitation.nickname }} invited you to {{ 'join this Family Tin' if invitation.kind == 'family' else 'browse their shared recipes' }}.</p>
+{% if invitation.email == g.user.email %}
+{{ action(url_for('invite', token=request.view_args.token), 'Accept invitation', '') }}
+{% else %}
+<p>This invitation was sent to {{ invitation.email }}. Sign in with that email to accept it.</p>
+{{ action(url_for('logout'), 'Sign out') }}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,151 @@
+{% extends 'base.html' %}
+{% from 'forms.html' import csrf, action %}
+{% block title %}Settings · The Family Tin{% endblock %}
+{% block body %}
+<a class="back" href="{{ url_for('home') }}">← Recipes</a>
+<h1>Settings</h1>
+
+{% if invitations %}
+<section class="panel">
+  <h2>Invitations</h2>
+  {% for invitation in invitations %}
+  <div class="settings-row">
+    <div><strong>{{ invitation.name if invitation.kind == 'family' else invitation.nickname ~ '’s Tin' }}</strong>
+      <small>{{ invitation.nickname }} invited you to {{ 'join this tin' if invitation.kind == 'family' else 'browse shared recipes' }}.</small>
+    </div>
+    {{ action(url_for('accept_inbox_invite', digest=invitation.token), 'Accept') }}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+<section class="panel">
+  <h2>Profile</h2>
+  <form class="settings-field" method="post" action="{{ url_for('profile') }}">
+    {{ csrf() }}
+    <label>Nickname <input name="nickname" value="{{ g.user.nickname }}" required maxlength="60"></label>
+    <button class="icon-button" aria-label="Save nickname" title="Save nickname">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h12l4 4v14H3V3h2Zm2 0v6h10V3M7 21v-8h10v8"/></svg>
+    </button>
+  </form>
+  <small class="profile-email">{{ g.user.email }}</small>
+</section>
+
+{% if invite_link %}
+<details class="panel">
+  <summary>Copy invitation link</summary>
+  <label>One-time link for the invited email. It expires in 7 days.
+    <input class="invite-link" value="{{ invite_link }}" readonly>
+  </label>
+  <button class="secondary" type="button" data-copy>Copy link</button>
+  <div role="status" id="copy-status"></div>
+</details>
+{% endif %}
+
+<section class="panel">
+  <div class="settings-row settings-heading">
+    <h2>Tins</h2>
+    <button type="button" data-open-dialog="new-tin">+ New Tin</button>
+  </div>
+  {% for tin in owned if tin.kind == 'personal' %}
+  <div class="settings-row">
+    <button type="button" class="secondary" data-open-dialog="share-tin"
+      data-invite-action="{{ url_for('create_invite', tin_id=tin.id) }}" data-tin-name="My Tin">Share My Tin</button>
+  </div>
+  {% if contacts[tin.id] %}
+  <details class="tin-access">
+    <summary>Manage My Tin access</summary>
+    {% for person in contacts[tin.id] %}
+    <div class="person"><span>{{ person.nickname }}<small>{{ person.email }}</small></span>
+      {{ action(url_for('remove_access', tin_id=tin.id, user_id=person.id), 'Remove access') }}</div>
+    {% endfor %}
+  </details>
+  {% endif %}
+  {% endfor %}
+
+  {% set other_tins = owned | selectattr('kind', 'equalto', 'family') | list %}
+  {% if other_tins %}
+  <h3>Share other tins</h3>
+  {% for tin in other_tins %}
+  <div class="settings-row">
+    <strong>{{ tin.name }}</strong>
+    <button type="button" class="secondary" data-open-dialog="share-tin"
+      data-invite-action="{{ url_for('create_invite', tin_id=tin.id) }}" data-tin-name="{{ tin.name }}"
+      aria-label="Share {{ tin.name }}">Share</button>
+  </div>
+  {% if contacts[tin.id] %}
+  <details class="tin-access"{% if tin.id in outgoing %} open{% endif %}>
+    <summary>Manage {{ tin.name }}</summary>
+    {% for person in contacts[tin.id] %}
+    <div class="person"><span>{{ person.nickname }}<small>{{ person.email }}</small></span>
+      {{ action(url_for('remove_access', tin_id=tin.id, user_id=person.id), 'Remove access') }}</div>
+    {% endfor %}
+    <form class="stack transfer" method="post" action="{{ url_for('transfer', tin_id=tin.id) }}">
+      {{ csrf() }}<label>Transfer ownership <select name="recipient" required>
+        <option value="">Choose a member</option>
+        {% for person in contacts[tin.id] %}<option value="{{ person.id }}">{{ person.nickname }} ({{ person.email }})</option>{% endfor %}
+      </select></label>
+      {% if tin.id in outgoing %}<small>Waiting for {{ outgoing[tin.id] }} to accept.</small>{% endif %}
+      <button class="secondary">Offer ownership</button>
+    </form>
+  </details>
+  {% endif %}
+  {% endfor %}
+  {% endif %}
+
+  {% for item in pending %}
+  <div class="settings-row">
+    <div><strong>{{ item.name }}</strong><small>You’ve been offered ownership.</small></div>
+    {{ action(url_for('accept_transfer', tin_id=item.id), 'Accept ownership') }}
+  </div>
+  {% endfor %}
+  {% for tin in families %}
+  <details class="tin-access">
+    <summary>{{ tin.name }}</summary>
+    <p>Your contributions stay in this tin if you leave.</p>
+    {{ action(url_for('leave', tin_id=tin.id), 'Leave Family Tin') }}
+  </details>
+  {% endfor %}
+</section>
+
+<dialog class="settings-dialog" id="share-tin" aria-labelledby="share-tin-title">
+  <div class="settings-row settings-heading">
+    <h2 id="share-tin-title">Share Tin</h2>
+    <button type="button" class="secondary icon-button" data-close-dialog aria-label="Close" title="Close">×</button>
+  </div>
+  <form class="settings-field" method="post">
+    {{ csrf() }}
+    <label>Email address <input name="email" type="email" required maxlength="254" autofocus></label>
+    <button class="icon-button" aria-label="Send invitation" title="Send invitation">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4 20-7ZM11 13 22 2"/></svg>
+    </button>
+  </form>
+</dialog>
+
+<dialog class="settings-dialog" id="new-tin" aria-labelledby="new-tin-title">
+  <div class="settings-row settings-heading">
+    <h2 id="new-tin-title">New Tin</h2>
+    <button type="button" class="secondary icon-button" data-close-dialog aria-label="Close" title="Close">×</button>
+  </div>
+  <form class="settings-field" method="post" action="{{ url_for('create_family') }}">
+    {{ csrf() }}
+    <label>Tin name <input name="name" required maxlength="80" autofocus></label>
+    <button>Create</button>
+  </form>
+</dialog>
+
+<section class="panel install-guide">
+  <h2>Install Family Tin</h2>
+  <details>
+    <summary>Windows PC</summary>
+    <p><strong>Edge:</strong> Open the browser menu and choose <b>More tools → Apps → Install this site as an app</b>. For a desktop shortcut, open <code>edge://apps</code>, select Family Tin’s <b>Details</b>, then choose <b>Create Desktop shortcut</b>.</p>
+    <p><strong>Chrome:</strong> Use the install icon in the address bar or choose <b>Cast, save, and share → Install page as app</b> from the browser menu. For a desktop shortcut, open <code>chrome://apps</code>, right-click Family Tin, and choose <b>Create shortcut</b>.</p>
+  </details>
+  <details>
+    <summary>iPhone or Android</summary>
+    <p><strong>iPhone:</strong> Open in Safari and tap <b>Share → Add to Home Screen</b>.</p>
+    <p><strong>Android:</strong> Open the browser menu and choose <b>Install app</b> or <b>Add to Home screen</b>.</p>
+  </details>
+</section>
+{{ action(url_for('logout'), 'Sign out') }}
+{% endblock %}

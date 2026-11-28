@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% from 'forms.html' import action %}
+{% block title %}{{ recipe.name }} · The Family Tin{% endblock %}
+{% block body %}
+<a class="back" href="{{ url_for('home') }}">← Recipes</a>
+<h1>{{ recipe.name }}</h1>
+{% if recipe.origin %}<p class="credit">From {{ recipe.origin }}</p>{% endif %}
+<p>Added by {{ recipe.nickname }}{% if recipe.shush %} · Shush{% endif %}</p>
+<div class="actions">
+  {% if editable %}<a class="button" href="{{ url_for('edit_recipe', recipe_id=recipe.id) }}">Edit recipe</a>{% endif %}
+  {{ action(url_for('copy_recipe', recipe_id=recipe.id), 'Save a copy') }}
+  <button class="secondary" type="button" data-print>Print recipe</button>
+</div>
+{% for key, label in [('ingredients','Ingredients'),('directions','Directions'),('notes','Family notes')] %}
+{% if recipe[key] %}<section><h2>{{ label }}</h2><p class="recipe-text">{{ recipe[key] }}</p></section>{% endif %}
+{% endfor %}
+{% if photos %}<section><h2>Original photos</h2>{% for photo in photos %}
+  <img class="original-photo" src="{{ url_for('photo', photo_id=photo.id) }}" alt="Original recipe photo {{ loop.index }}">
+{% endfor %}</section>{% endif %}
+{% endblock %}

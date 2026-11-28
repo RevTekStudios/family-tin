@@ -1,0 +1,539 @@
+import hashlib
+import hmac
+import os
+import secrets
+import sqlite3
+import time
+from functools import wraps
+from pathlib import Path
+
+from flask import (Flask, Response, abort, flash, g, redirect, render_template,
+                   request, session, url_for)
+from werkzeug.security import check_password_hash, generate_password_hash
+
+app = Flask(__name__)
+data_dir = Path(os.environ.get("FAMILY_TIN_DATA", Path(__file__).parent / "instance"))
+data_dir.mkdir(parents=True, exist_ok=True)
+key_file = data_dir / "session.key"
+if not key_file.exists():
+    try:
+        with key_file.open("x") as handle:
+            handle.write(secrets.token_hex(32))
+    except FileExistsError:
+        pass
+app.config.update(
+    SECRET_KEY=key_file.read_text().strip(),
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.environ.get("FAMILY_TIN_HTTPS") == "1",
+    MAX_CONTENT_LENGTH=18 * 1024 * 1024,
+    PERMANENT_SESSION_LIFETIME=30 * 24 * 3600,
+)
+with sqlite3.connect(data_dir / "family-tin.sqlite3") as database:
+    database.executescript(Path(__file__).with_name("schema.sql").read_text())
+
+
+def db():
+    if "db" not in g:
+        g.db = sqlite3.connect(data_dir / "family-tin.sqlite3")
+        g.db.row_factory = sqlite3.Row
+        g.db.execute("PRAGMA foreign_keys = ON")
+    return g.db
+
+
+def one(sql, *args):
+    return db().execute(sql, args).fetchone()
+
+
+@app.teardown_appcontext
+def close_db(error):
+    connection = g.pop("db", None)
+    if connection:
+        connection.close()
+
+
+@app.before_request
+def load_user():
+    if request.endpoint == "static":
+        return
+    if request.method == "POST":
+        token = session.get("csrf")
+        supplied = request.form.get("csrf", "")
+        if not token or not hmac.compare_digest(token, supplied):
+            abort(400, "This form expired. Reload the page and try again.")
+    session.setdefault("csrf", secrets.token_hex(24))
+    if request.method == "POST":
+        db().execute("BEGIN IMMEDIATE")
+    g.user = one("SELECT id,email,nickname FROM users WHERE id=?", session.get("user"))
+
+
+@app.after_request
+def protect_responses(response):
+    if request.endpoint != "static":
+        response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; style-src 'self'; img-src 'self'; "
+        "base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+    )
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+def signed_in(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not g.user:
+            return redirect(url_for("login"))
+        return view(*args, **kwargs)
+    return wrapped
+
+
+def value(field, limit):
+    result = request.form.get(field, "").strip()
+    if len(result) > limit:
+        abort(400, f"{field.replace('_', ' ').capitalize()} is too long.")
+    return result
+
+
+def email_address():
+    email = value("email", 254).lower()
+    if email.count("@") != 1 or not all(email.split("@")) or any(c.isspace() for c in email):
+        abort(400, "Enter a valid email address.")
+    return email
+
+
+def start_session(user_id, remember=False):
+    pending = session.get("invite")
+    session.clear()
+    session.update(user=user_id, csrf=secrets.token_hex(24), opened=True)
+    session.permanent = remember
+    return redirect(url_for("invite", token=pending) if pending else url_for("home"))
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if g.user:
+        return redirect(url_for("home"))
+    if request.method == "POST":
+        user = one("SELECT * FROM users WHERE email=?", email_address())
+        password = request.form.get("password", "")
+        if user and len(password) <= 256 and check_password_hash(user["password"], password):
+            return start_session(user["id"], "remember" in request.form)
+        flash("Check your email and password.")
+    return render_template("auth.html", register=False)
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    if g.user:
+        return redirect(url_for("home"))
+    if request.method == "POST":
+        email = email_address()
+        nickname = value("nickname", 60)
+        password = request.form.get("password", "")
+        if not nickname or not 8 <= len(password) <= 256:
+            flash("Enter a nickname and a password of 8–256 characters.")
+        elif one("SELECT id FROM users WHERE email=?", email):
+            flash("That email already has an account. Sign in to continue.")
+        else:
+            user_id = db().execute(
+                "INSERT INTO users(email,nickname,password) VALUES(?,?,?)",
+                (email, nickname, generate_password_hash(password)),
+            ).lastrowid
+            db().execute("INSERT INTO tins(owner,name,kind) VALUES(?,'My Tin','personal')", (user_id,))
+            db().commit()
+            return start_session(user_id, "remember" in request.form)
+    return render_template("auth.html", register=True)
+
+
+@app.post("/logout")
+@signed_in
+def logout():
+    session.clear()
+    return redirect(url_for("login"))
+
+
+def personal_tin():
+    return one("SELECT * FROM tins WHERE kind='personal' AND owner=?", g.user["id"])
+
+
+def tin_access(tin_id):
+    return one(
+        """SELECT t.*, m.user AS member, s.user AS guest FROM tins t
+           LEFT JOIN members m ON m.tin=t.id AND m.user=?
+           LEFT JOIN shares s ON s.tin=t.id AND s.user=? WHERE t.id=?""",
+        g.user["id"], g.user["id"], tin_id,
+    )
+
+
+def recipe_access(recipe_id):
+    recipe = one("SELECT r.*, u.nickname FROM recipes r JOIN users u ON u.id=r.author WHERE r.id=?", recipe_id)
+    if not recipe:
+        abort(404)
+    tin = tin_access(recipe["tin"])
+    member = tin["owner"] == g.user["id"] or tin["member"] is not None
+    author = recipe["author"] == g.user["id"]
+    if not (member and author or not recipe["shush"] and (member or tin["guest"] is not None)):
+        abort(404)
+    return recipe, member and author
+
+
+@app.get("/")
+@signed_in
+def home():
+    user = g.user["id"]
+    query = request.args.get("q", "").strip()[:200]
+    tab = request.args.get("tab", "all")
+    source = request.args.get("source", type=int)
+    collection = request.args.get("collection", "")
+    tins = db().execute(
+        """SELECT t.*, u.nickname AS owner_nickname FROM tins t JOIN users u ON u.id=t.owner
+           WHERE t.owner=? OR t.id IN(SELECT tin FROM members WHERE user=?)
+           OR t.id IN(SELECT tin FROM shares WHERE user=?) ORDER BY t.kind DESC, t.id""",
+        (user, user, user),
+    ).fetchall()
+    recipes = db().execute(
+        """SELECT r.*, t.name AS tin_name, f.recipe AS favorite
+           FROM recipes r JOIN tins t ON t.id=r.tin
+           LEFT JOIN members m ON m.tin=t.id AND m.user=:user
+           LEFT JOIN shares s ON s.tin=t.id AND s.user=:user
+           LEFT JOIN favorites f ON f.recipe=r.id AND f.user=:user
+           WHERE (((t.owner=:user OR m.user IS NOT NULL) AND r.author=:user)
+                  OR (r.shush=0 AND (t.owner=:user OR m.user IS NOT NULL OR s.user IS NOT NULL)))
+           ORDER BY r.id DESC""",
+        {"user": user},
+    ).fetchall()
+    if source is not None:
+        recipes = [r for r in recipes if r["tin"] == source]
+    collections = sorted({r["collection"] for r in recipes if r["collection"]}, key=str.casefold)
+    recipes = [r for r in recipes if (tab != "favorites" or r["favorite"])
+               and (not collection or r["collection"] == collection)
+               and query.casefold() in " ".join(r[k] for k in ("name", "origin", "ingredients", "collection")).casefold()]
+    return render_template("home.html", recipes=recipes, tins=tins, query=query, tab=tab,
+                           has_invites=has_pending_invites(),
+                           collection=collection, collections=collections, source=source,
+                           opened=session.pop("opened", False))
+
+
+def recipe_form():
+    fields = {"name": 140, "origin": 120, "ingredients": 20000, "directions": 30000,
+              "notes": 10000, "collection": 80}
+    values = tuple(value(field, limit) for field, limit in fields.items())
+    if not values[0]:
+        abort(400, "Enter a recipe name.")
+    return (*values, int("shush" in request.form))
+
+
+def photo_uploads(recipe_id):
+    for upload in request.files.getlist("photos"):
+        if not upload.filename:
+            continue
+        data = upload.read(8 * 1024 * 1024 + 1)
+        if len(data) > 8 * 1024 * 1024:
+            abort(400, "Each photo must be 8 MB or smaller.")
+        if data.startswith(b"\xff\xd8\xff"):
+            mime = "image/jpeg"
+        elif data.startswith(b"\x89PNG\r\n\x1a\n"):
+            mime = "image/png"
+        elif data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+            mime = "image/webp"
+        else:
+            abort(400, "Choose JPG, PNG, or WebP photos.")
+        db().execute("INSERT INTO photos(recipe,mime,data) VALUES(?,?,?)", (recipe_id, mime, data))
+
+
+@app.route("/recipe/new", methods=["GET", "POST"])
+@signed_in
+def new_recipe():
+    user = g.user["id"]
+    tins = db().execute(
+        """SELECT * FROM tins WHERE owner=? OR id IN(SELECT tin FROM members WHERE user=?)
+           ORDER BY kind DESC,id""", (user, user),
+    ).fetchall()
+    if request.method == "POST":
+        tin_id = request.form.get("tin", type=int)
+        if tin_id not in {t["id"] for t in tins}:
+            abort(403)
+        fields = recipe_form()
+        recipe_id = db().execute(
+            """INSERT INTO recipes(tin,author,name,origin,ingredients,directions,notes,collection,shush)
+               VALUES(?,?,?,?,?,?,?,?,?)""", (tin_id, user, *fields),
+        ).lastrowid
+        photo_uploads(recipe_id)
+        db().commit()
+        return redirect(url_for("recipe_page", recipe_id=recipe_id))
+    return render_template("recipe_form.html", recipe=None, tins=tins)
+
+
+@app.route("/recipe/<int:recipe_id>/edit", methods=["GET", "POST"])
+@signed_in
+def edit_recipe(recipe_id):
+    recipe, editable = recipe_access(recipe_id)
+    if not editable:
+        abort(403)
+    if request.method == "POST":
+        db().execute(
+            """UPDATE recipes SET name=?,origin=?,ingredients=?,directions=?,notes=?,collection=?,shush=?
+               WHERE id=?""", (*recipe_form(), recipe_id),
+        )
+        for photo in request.form.getlist("remove_photo", type=int):
+            db().execute("DELETE FROM photos WHERE id=? AND recipe=?", (photo, recipe_id))
+        photo_uploads(recipe_id)
+        db().commit()
+        return redirect(url_for("recipe_page", recipe_id=recipe_id))
+    photos = db().execute("SELECT id FROM photos WHERE recipe=?", (recipe_id,)).fetchall()
+    return render_template("recipe_form.html", recipe=recipe, photos=photos)
+
+
+@app.get("/recipe/<int:recipe_id>")
+@signed_in
+def recipe_page(recipe_id):
+    recipe, editable = recipe_access(recipe_id)
+    photos = db().execute("SELECT id FROM photos WHERE recipe=? ORDER BY id", (recipe_id,)).fetchall()
+    return render_template("recipe.html", recipe=recipe, editable=editable, photos=photos)
+
+
+@app.get("/photo/<int:photo_id>")
+@signed_in
+def photo(photo_id):
+    record = one("SELECT recipe,mime,data FROM photos WHERE id=?", photo_id)
+    if not record:
+        abort(404)
+    recipe_access(record["recipe"])
+    return Response(record["data"], mimetype=record["mime"])
+
+
+@app.post("/recipe/<int:recipe_id>/copy")
+@signed_in
+def copy_recipe(recipe_id):
+    recipe_access(recipe_id)
+    copy_id = db().execute(
+        """INSERT INTO recipes(tin,author,name,origin,ingredients,directions,notes,collection,shush)
+           SELECT ?,?,name,origin,ingredients,directions,notes,collection,0 FROM recipes WHERE id=?""",
+        (personal_tin()["id"], g.user["id"], recipe_id),
+    ).lastrowid
+    db().execute("INSERT INTO photos(recipe,mime,data) SELECT ?,mime,data FROM photos WHERE recipe=?", (copy_id, recipe_id))
+    db().commit()
+    flash("A separate copy was saved to My Tin.")
+    return redirect(url_for("recipe_page", recipe_id=copy_id))
+
+
+@app.post("/recipe/<int:recipe_id>/favorite")
+@signed_in
+def favorite(recipe_id):
+    recipe_access(recipe_id)
+    args = (g.user["id"], recipe_id)
+    if not db().execute("DELETE FROM favorites WHERE user=? AND recipe=?", args).rowcount:
+        db().execute("INSERT INTO favorites(user,recipe) VALUES(?,?)", args)
+    db().commit()
+    return redirect(url_for("home"))
+
+
+@app.get("/settings")
+@signed_in
+def settings():
+    user = g.user["id"]
+    owned = db().execute("SELECT * FROM tins WHERE owner=? ORDER BY id", (user,)).fetchall()
+    families = db().execute(
+        "SELECT t.* FROM tins t JOIN members m ON m.tin=t.id WHERE m.user=? AND t.owner<>?",
+        (user, user),
+    ).fetchall()
+    contacts = {
+        t["id"]: db().execute(
+            """SELECT u.id,u.nickname,u.email FROM users u
+               WHERE u.id IN(SELECT user FROM members WHERE tin=? UNION SELECT user FROM shares WHERE tin=?)
+               AND u.id<>? ORDER BY u.nickname""", (t["id"], t["id"], user),
+        ).fetchall() for t in owned
+    }
+    pending = db().execute(
+        "SELECT t.name,t.id FROM transfers p JOIN tins t ON t.id=p.tin WHERE p.recipient=?", (user,),
+    ).fetchall()
+    outgoing = db().execute(
+        """SELECT p.tin,u.nickname FROM transfers p JOIN tins t ON t.id=p.tin
+           JOIN users u ON u.id=p.recipient WHERE t.owner=?""", (user,),
+    ).fetchall()
+    invitations = db().execute(
+        """SELECT MAX(i.token) AS token, t.name, t.kind, u.nickname
+           FROM invites i JOIN tins t ON t.id=i.tin JOIN users u ON u.id=t.owner
+           WHERE i.email=? AND i.expires>=? GROUP BY t.id ORDER BY MAX(i.expires) DESC""",
+        (g.user["email"], int(time.time())),
+    ).fetchall()
+    return render_template("settings.html", owned=owned, families=families, contacts=contacts,
+                           invitations=invitations,
+                           pending=pending, outgoing={p["tin"]: p["nickname"] for p in outgoing},
+                           invite_link=session.pop("invite_link", None))
+
+
+@app.post("/settings/profile")
+@signed_in
+def profile():
+    nickname = value("nickname", 60)
+    if not nickname:
+        abort(400, "Enter a nickname.")
+    db().execute("UPDATE users SET nickname=? WHERE id=?", (nickname, g.user["id"]))
+    db().commit()
+    flash("Nickname saved.")
+    return redirect(url_for("settings"))
+
+
+@app.post("/settings/family")
+@signed_in
+def create_family():
+    name = value("name", 80)
+    if not name:
+        abort(400, "Enter a name for the Family Tin.")
+    db().execute("INSERT INTO tins(owner,name,kind) VALUES(?,?,'family')", (g.user["id"], name))
+    db().commit()
+    return redirect(url_for("settings"))
+
+
+def owned_tin(tin_id):
+    tin = tin_access(tin_id)
+    if not tin or tin["owner"] != g.user["id"]:
+        abort(403)
+    return tin
+
+
+@app.post("/settings/tin/<int:tin_id>/invite")
+@signed_in
+def create_invite(tin_id):
+    owned_tin(tin_id)
+    email = email_address()
+    if email == g.user["email"]:
+        abort(400, "Enter the recipient’s email address.")
+    token = secrets.token_urlsafe(32)
+    digest = hashlib.sha256(token.encode()).hexdigest()
+    db().execute("INSERT INTO invites VALUES(?,?,?,?)", (digest, tin_id, email, int(time.time()) + 7 * 86400))
+    db().commit()
+    session["invite_link"] = url_for("invite", token=token, _external=True)
+    flash("Invitation sent in Family Tin.")
+    return redirect(url_for("settings"))
+
+
+def has_pending_invites():
+    return one("SELECT 1 FROM invites WHERE email=? AND expires>=? LIMIT 1",
+               g.user["email"], int(time.time())) is not None
+
+
+@app.get("/settings/invitations/status")
+@signed_in
+def invitation_status():
+    return {"pending": has_pending_invites()}
+
+
+def accept_invitation(invitation):
+    if invitation["email"] != g.user["email"]:
+        abort(403, "Sign in with the invited email address.")
+    access_table = "members" if invitation["kind"] == "family" else "shares"
+    db().execute(f"INSERT OR IGNORE INTO {access_table}(tin,user) VALUES(?,?)",
+                 (invitation["tin"], g.user["id"]))
+    db().execute("DELETE FROM invites WHERE tin=? AND email=?",
+                 (invitation["tin"], g.user["email"]))
+    db().commit()
+    session.pop("invite", None)
+    return redirect(url_for("home", source=invitation["tin"]))
+
+
+@app.post("/settings/invitations/<digest>/accept")
+@signed_in
+def accept_inbox_invite(digest):
+    invitation = one(
+        """SELECT i.*,t.kind FROM invites i JOIN tins t ON t.id=i.tin
+           WHERE i.token=? AND i.email=? AND i.expires>=?""",
+        digest, g.user["email"], int(time.time()),
+    )
+    if not invitation:
+        flash("That invitation is no longer available.")
+        return redirect(url_for("settings"))
+    return accept_invitation(invitation)
+
+
+@app.route("/invite/<token>", methods=["GET", "POST"])
+def invite(token):
+    digest = hashlib.sha256(token.encode()).hexdigest()
+    invitation = one(
+        """SELECT i.*,t.name,t.kind,u.nickname FROM invites i JOIN tins t ON t.id=i.tin
+           JOIN users u ON u.id=t.owner WHERE i.token=? AND i.expires>=?""", digest, int(time.time()),
+    )
+    if not invitation:
+        abort(404, "This invitation has expired or already been used.")
+    if not g.user:
+        session["invite"] = token
+        return redirect(url_for("login"))
+    if request.method == "POST":
+        return accept_invitation(invitation)
+    return render_template("invite.html", invitation=invitation)
+
+
+@app.post("/settings/tin/<int:tin_id>/remove/<int:user_id>")
+@signed_in
+def remove_access(tin_id, user_id):
+    tin = owned_tin(tin_id)
+    table = "members" if tin["kind"] == "family" else "shares"
+    db().execute(f"DELETE FROM {table} WHERE tin=? AND user=?", (tin_id, user_id))
+    db().execute(
+        "DELETE FROM invites WHERE tin=? AND email=(SELECT email FROM users WHERE id=?)", (tin_id, user_id),
+    )
+    db().execute("DELETE FROM transfers WHERE tin=? AND recipient=?", (tin_id, user_id))
+    db().commit()
+    return redirect(url_for("settings"))
+
+
+@app.post("/settings/tin/<int:tin_id>/leave")
+@signed_in
+def leave(tin_id):
+    tin = tin_access(tin_id)
+    if not tin or tin["kind"] != "family" or tin["owner"] == g.user["id"]:
+        abort(403, "Transfer ownership before leaving.")
+    db().execute("DELETE FROM members WHERE tin=? AND user=?", (tin_id, g.user["id"]))
+    db().execute("DELETE FROM transfers WHERE tin=? AND recipient=?", (tin_id, g.user["id"]))
+    db().commit()
+    return redirect(url_for("settings"))
+
+
+@app.post("/settings/tin/<int:tin_id>/transfer")
+@signed_in
+def transfer(tin_id):
+    tin = owned_tin(tin_id)
+    if tin["kind"] != "family":
+        abort(403)
+    recipient = request.form.get("recipient", type=int)
+    if not one("SELECT 1 FROM members WHERE tin=? AND user=?", tin_id, recipient):
+        abort(400, "Choose a current member.")
+    db().execute("INSERT OR REPLACE INTO transfers(tin,recipient) VALUES(?,?)", (tin_id, recipient))
+    db().commit()
+    return redirect(url_for("settings"))
+
+
+@app.post("/settings/tin/<int:tin_id>/accept")
+@signed_in
+def accept_transfer(tin_id):
+    tin = tin_access(tin_id)
+    user = g.user["id"]
+    if not tin or tin["member"] is None or not one(
+        "SELECT 1 FROM transfers WHERE tin=? AND recipient=?", tin_id, user,
+    ):
+        abort(403)
+    db().execute("INSERT OR IGNORE INTO members(tin,user) VALUES(?,?)", (tin_id, tin["owner"]))
+    db().execute("UPDATE tins SET owner=? WHERE id=?", (user, tin_id))
+    db().execute("DELETE FROM transfers WHERE tin=?", (tin_id,))
+    db().commit()
+    return redirect(url_for("settings"))
+
+
+@app.get("/sw.js")
+def service_worker():
+    return app.send_static_file("sw.js")
+
+
+@app.errorhandler(400)
+@app.errorhandler(403)
+@app.errorhandler(404)
+@app.errorhandler(413)
+def error_page(error):
+    return render_template("error.html", error=error), error.code
+
+
+if __name__ == "__main__":
+    app.run()

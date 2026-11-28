@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#853d4a">
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-192.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+  <title>{% block title %}The Family Tin{% endblock %}</title>
+</head>
+<body>
+{% set open_tin = g.user and request.endpoint not in ("login", "register") %}
+<main class="tin{% if open_tin %} open-tin{% endif %} {% block tin_class %}{% endblock %}">
+  {% block lid %}
+  {% if open_tin %}
+  <header class="lid">
+    <span class="visually-hidden">The Family Tin</span>
+    {% if request.endpoint == 'home' %}
+    <a class="settings-link" href="{{ url_for('settings') }}"
+       data-invite-status="{{ url_for('invitation_status') }}"
+       aria-label="{{ 'Settings, pending invitations' if has_invites else 'Settings' }}" title="Settings">
+      <span aria-hidden="true">⚙</span>
+      <span class="invite-dot" aria-hidden="true"{% if not has_invites %} hidden{% endif %}></span>
+    </a>
+    {% endif %}
+  </header>
+  {% endif %}
+  {% endblock %}
+  {% if open_tin %}<div class="tin-well" tabindex="0" role="region" aria-label="Tin contents">{% endif %}
+  <div class="paper {% block paper_class %}{% endblock %}">
+    {% for message in get_flashed_messages() %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
+    {% block body %}{% endblock %}
+  </div>
+  {% if open_tin %}</div>{% endif %}
+  <div class="clasp" aria-hidden="true"></div>
+</main>
+</body>
+</html>

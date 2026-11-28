@@ -1,0 +1,231 @@
+:root {
+  color-scheme: light;
+  --cranberry: #853d4a;
+  --red: #791f2b;
+  --cream: #fff5df;
+  --ink: #352923;
+  --sage: #dce3d2;
+  --gold: #855408;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: clamp(0px, 3vw, 32px);
+  background: radial-gradient(ellipse at top, #f7ecdc, #d3b696);
+  color: var(--ink);
+  font-family: Georgia, serif;
+  line-height: 1.5;
+  min-height: 100vh;
+}
+.tin {
+  width: min(100%, 600px);
+  margin: auto;
+  padding: 0 9px;
+  border: 2px solid #8b6033;
+  border-radius: 26px;
+  overflow: hidden;
+  box-shadow: 0 12px 32px #45260950, inset 0 0 12px #45260980;
+  background-color: #ebc9aa;
+  background-image: repeating-linear-gradient(90deg, #901f34a8 0 21px, transparent 21px 42px),
+    repeating-linear-gradient(0deg, #901f34b0 0 21px, transparent 21px 42px);
+}
+.lid {
+  position: relative;
+  aspect-ratio: 1024 / 440;
+  margin-inline: -9px;
+  background: url(lid.webp) center/cover no-repeat;
+  transform-origin: center bottom;
+}
+.closed-lid {
+  height: clamp(56px, 13vw, 112px);
+  margin: 0 -9px 14px;
+  background: linear-gradient(180deg, #5f26324a, transparent 65%, #45251c80);
+  border-bottom: 6px double #a77745;
+}
+.settings-link {
+  position: absolute; inset: 8% 5% auto auto;
+  display: grid; place-items: center;
+  min-width: 44px; min-height: 44px;
+  border: 1px solid #74512d; border-radius: 50%;
+  background: var(--cream); color: var(--red);
+  font: 1.5rem system-ui, sans-serif;
+  text-decoration: none;
+}
+.invite-dot {
+  position: absolute;
+  inset: 0 0 auto auto;
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--cream);
+  border-radius: 50%;
+  background: #b92039;
+}
+.paper {
+  padding: clamp(14px, 4vw, 27px);
+  border: 1px solid #a8804d;
+  border-radius: 17px 17px 13px 13px;
+  background: linear-gradient(135deg, #fff6e3, #f5dfbc 65%, #fff2d8);
+  box-shadow: inset 0 0 18px #ab794328, 0 -4px #ead6b6, 0 -6px #826139;
+}
+.clasp {
+  height: clamp(45px, 13vw, 90px);
+  margin: 0 -9px;
+  background: url(clasp.webp) center/cover no-repeat;
+}
+h1, h2 { color: var(--red); line-height: 1.16; overflow-wrap: anywhere; }
+h1 { font-size: clamp(2rem, 7vw, 3rem); margin: .45em 0 .55em; }
+h2 { font-size: 1.3rem; margin: 0 0 .5em; }
+.closed h1, .center { text-align: center; }
+p { margin: .45em 0 .8em; }
+a { color: var(--red); }
+button, .button, input, select, textarea { font: inherit; }
+button, .button {
+  min-height: 44px; display: inline-flex; align-items: center; justify-content: center;
+  padding: 8px 14px; background: var(--red); color: white;
+  border: 1px solid var(--red); border-radius: 9px; cursor: pointer; text-decoration: none;
+}
+.secondary { background: var(--sage); color: var(--ink); border-color: #747c62; }
+.full { display: flex; width: 100%; font-size: 1.15rem; }
+.stack { display: grid; gap: 12px; }
+label { display: grid; gap: 4px; }
+input:not([type=checkbox]), textarea, select {
+  width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px;
+  border: 1px solid #92734e; border-radius: 7px; color: var(--ink);
+  background: #fffaf0; font-size: 1rem;
+}
+textarea { resize: vertical; }
+input[type=checkbox] { accent-color: var(--red); width: 1.2rem; height: 1.2rem; margin: 0 4px 0 0; }
+.check { display: flex; align-items: center; min-height: 44px; }
+fieldset, .panel { border: 1px solid #b59569; border-radius: 9px; padding: 13px; margin: 0 0 13px; min-width: 0; }
+.settings-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+.settings-row > button, .settings-row > form { flex-shrink: 0; }
+.settings-heading h2 { margin: 0; }
+.settings-row + .settings-row { border-top: 1px solid #b59569; padding-top: 8px; }
+.settings-row:last-child { margin-bottom: 0; }
+.panel h3 { margin: 12px 0 6px; font-size: 1rem; color: var(--red); }
+.profile-email { margin-top: 6px; overflow-wrap: anywhere; }
+.icon-button { width: 44px; padding: 0; font-size: 1.4rem; }
+.icon-button svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.tin-access, .install-guide details + details { margin-top: 8px; }
+.panel summary { cursor: pointer; color: var(--red); }
+.panel details[open] summary, .panel[open] summary { margin-bottom: 8px; }
+.invite-link { margin-bottom: 8px; }
+.settings-dialog {
+  width: min(400px, calc(100% - 24px));
+  padding: 16px;
+  border: 1px solid #8b6033;
+  border-radius: 14px;
+  background: var(--cream);
+  color: var(--ink);
+  box-shadow: 0 12px 32px #45260950;
+}
+.settings-dialog::backdrop { background: #35292380; }
+legend { padding: 0 5px; }
+small { display: block; }
+.search { display: flex; gap: 7px; }
+.tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; margin: 13px 0 9px; }
+.tabs a {
+  min-height: 44px; display: grid; place-items: center; text-align: center;
+  padding: 5px 2px; background: var(--sage); color: var(--ink);
+  border-radius: 12px 12px 2px 2px; text-decoration: none; font-size: clamp(.88rem, 3.5vw, 1.05rem);
+}
+.tabs [aria-current] { background: var(--red); color: white; }
+.recipe-list { display: grid; gap: 10px; margin-top: 12px; }
+.recipe-card {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 6px;
+  padding: 12px; border: 1px solid #b59569; border-radius: 10px;
+  background: #fff3d8; box-shadow: 0 2px 4px #53351925;
+}
+.recipe-card h2, .recipe-card p { margin: 0; }
+.recipe-card h2 a { text-decoration: none; }
+.recipe-card h2 a:hover { text-decoration: underline; }
+.star { min-width: 44px; padding: 1px; border: 0; background: transparent; color: var(--gold); font-size: 1.5rem; }
+.empty { text-align: center; }
+.photo-picker { background: var(--sage); border: 1px solid #747c62; padding: 10px; border-radius: 8px; }
+.original-photo { display: block; width: 100%; max-height: 65vh; object-fit: contain; margin-top: 10px; }
+.recipe-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.credit { font-style: italic; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.person { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin: 10px 0; overflow-wrap: anywhere; }
+.transfer { border-top: 1px solid #b59569; padding-top: 12px; margin-top: 12px; }
+.notice { padding: 8px 12px; background: var(--sage); border-radius: 6px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.opening .lid { animation: open-lid .62s ease-out both; }
+.opening .paper { animation: fade-in .48s .34s ease-out both; }
+@keyframes open-lid {
+  from { transform: perspective(650px) rotateX(-83deg) scale(.94); filter: brightness(.72); }
+  to { transform: perspective(650px) rotateX(0) scale(1); filter: brightness(1); }
+}
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .opening .lid, .opening .paper { animation: fade-in .2s ease-out both; }
+}
+@media print {
+  body, .tin, .paper { padding: 0; width: 100%; background: white; color: black; border: 0; box-shadow: none; }
+  .actions, .back, .clasp, .notice { display: none; }
+  .original-photo { break-inside: avoid; }
+}
+
+/* Keep the entire photographic tin visible while the card content scrolls. */
+.open-tin {
+  position: relative;
+  width: min(100%, 600px);
+  aspect-ratio: 2 / 3;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  background: url(open-tin.webp) center / contain no-repeat;
+  box-shadow: none;
+}
+.open-tin .lid {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 28%;
+  margin: 0;
+  background: none;
+}
+.open-tin .clasp { display: none; }
+.tin-well {
+  position: absolute;
+  inset: 33.4% 7.1% 12.5%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #ae8058 transparent;
+  overscroll-behavior-y: contain;
+}
+.open-tin .paper {
+  padding: clamp(8px, 2vw, 16px);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.opening .lid { animation: none; }
+@media print {
+  .open-tin { aspect-ratio: auto; background: none; }
+  .open-tin .lid { display: none; }
+  .tin-well { position: static; overflow: visible; }
+  .open-tin .paper { padding: 0; }
+}

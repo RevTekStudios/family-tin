@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% from 'forms.html' import csrf %}
+{% block title %}{{ 'Edit' if recipe else 'Add' }} Recipe · The Family Tin{% endblock %}
+{% block body %}
+<a class="back" href="{{ url_for('recipe_page', recipe_id=recipe.id) if recipe else url_for('home') }}">← {{ 'Recipe' if recipe else 'Recipes' }}</a>
+<h1>{{ 'Edit' if recipe else 'Add' }} Recipe</h1>
+<form method="post" enctype="multipart/form-data" class="stack">
+  {{ csrf() }}
+  <label class="photo-picker">{{ 'Add photos' if recipe else 'Start with a photo' }}
+    <input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple>
+    <small>Attach the front and back of the original card, then type the recipe below.</small>
+  </label>
+  {% for photo in photos|default([]) %}
+  <label class="check"><input name="remove_photo" type="checkbox" value="{{ photo.id }}">
+    Remove <a href="{{ url_for('photo', photo_id=photo.id) }}">photo {{ loop.index }}</a></label>
+  {% endfor %}
+  {% if not recipe %}<label>Save to <select name="tin" required>{% for tin in tins %}<option value="{{ tin.id }}">{{ tin.name }}</option>{% endfor %}</select></label>{% endif %}
+  <label>Recipe name <input name="name" maxlength="140" value="{{ recipe.name if recipe else '' }}" required></label>
+  <label>Recipe from <input name="origin" maxlength="120" value="{{ recipe.origin if recipe else '' }}" placeholder="e.g. Grandma Betty"></label>
+  <label>Ingredients <textarea name="ingredients" rows="4" maxlength="20000">{{ recipe.ingredients if recipe else '' }}</textarea></label>
+  <label>Directions <textarea name="directions" rows="5" maxlength="30000">{{ recipe.directions if recipe else '' }}</textarea></label>
+  <label>Family notes (optional) <textarea name="notes" rows="3" maxlength="10000">{{ recipe.notes if recipe else '' }}</textarea></label>
+  <label>Collection (optional) <input name="collection" maxlength="80" value="{{ recipe.collection if recipe else '' }}" placeholder="e.g. Thanksgiving"></label>
+  <fieldset><legend>Sharing</legend>
+    <label class="check"><input name="shush" type="checkbox" {% if recipe and recipe.shush %}checked{% endif %}> Shush · Only me</label>
+    <small>Leave unchecked to share with people who have access to the tin. Shush hides the recipe and its photos, but people keep copies they already saved or printed.</small>
+  </fieldset>
+  <button>Save Recipe</button>
+</form>
+{% endblock %}

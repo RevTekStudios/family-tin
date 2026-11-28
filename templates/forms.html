@@ -1,0 +1,4 @@
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{ session.csrf }}">{% endmacro %}
+{% macro action(path, label, style='secondary') %}
+<form method="post" action="{{ path }}">{{ csrf() }}<button class="{{ style }}">{{ label }}</button></form>
+{% endmacro %}

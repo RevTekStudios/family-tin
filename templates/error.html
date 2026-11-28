@@ -1,0 +1,6 @@
+{% extends 'base.html' %}
+{% block body %}
+<h1>{{ error.name }}</h1>
+<p>{{ error.description }}</p>
+<a class="button" href="{{ url_for('home') }}">Back to The Family Tin</a>
+{% endblock %}

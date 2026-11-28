@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% from 'forms.html' import csrf %}
+{% block title %}{{ 'Create account' if register else 'Sign in' }} · The Family Tin{% endblock %}
+{% block tin_class %}closed{% endblock %}
+{% block lid %}<div class="closed-lid" aria-hidden="true"></div>{% endblock %}
+{% block body %}
+<h1>The Family Tin</h1>
+<form method="post" class="stack">
+  {{ csrf() }}
+  {% if register %}<label>Nickname <input name="nickname" autocomplete="nickname" required maxlength="60"></label>{% endif %}
+  <label>Email <input name="email" type="email" autocomplete="username" required maxlength="254"></label>
+  <label>Password <input name="password" type="password" autocomplete="{{ 'new-password' if register else 'current-password' }}" required maxlength="256" {% if register %}minlength="8"{% endif %}></label>
+  <label class="check"><input name="remember" type="checkbox"> Stay signed in</label>
+  <button>{{ 'Create account' if register else 'Open the Tin' }}</button>
+</form>
+<p class="center"><a href="{{ url_for('login' if register else 'register') }}">{{ 'Back to sign in' if register else 'Create an account' }}</a></p>
+{% endblock %}
