@@ -652,7 +652,7 @@ def service_worker():
     return app.send_static_file("sw.js")
 
 
-@app.get("/healthz")
+@app.get("/api/health")
 def health():
     return {"status": "ok"}
 

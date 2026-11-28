@@ -69,7 +69,7 @@ Create a demo account, open the verification link printed by the emulator, and s
 
 ## Cloud Run staging
 
-The Dockerfile runs Flask through Gunicorn and serves a health check at `/healthz`. Cloud Run requires `FAMILY_TIN_AUTH=firebase` and `FAMILY_TIN_FIREBASE_API_KEY` from the `family-tin` Firebase web app configuration. Add the deployed service hostname under Firebase Authentication’s **Authorized domains** before testing Google sign-in.
+The Dockerfile runs Flask through Gunicorn and serves a health check at `/api/health`. Cloud Run requires `FAMILY_TIN_AUTH=firebase` and `FAMILY_TIN_FIREBASE_API_KEY` from the `family-tin` Firebase web app configuration. Add the deployed service hostname under Firebase Authentication’s **Authorized domains** before testing Google sign-in.
 
 Use a separately named staging service with a maximum of one instance. The container uses disposable SQLite data for profiles, tins, and recipes. Those records can disappear when the instance is replaced. Firebase test accounts persist until removed from Firebase Authentication. Use synthetic data until the Firestore backend is connected.
 
