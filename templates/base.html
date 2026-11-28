@@ -1,4 +1,5 @@
 <!doctype html>
+{% from 'forms.html' import tin_cover %}
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -12,7 +13,7 @@
 </head>
 <body>
 {% set open_tin = g.user and request.endpoint not in ("login", "register") %}
-<main class="tin{% if open_tin %} open-tin{% endif %} {% block tin_class %}{% endblock %}">
+<main class="tin{% if open_tin %} open-tin{% endif %}{% if tin_opening %} opening{% endif %} {% block tin_class %}{% endblock %}">
   {% block lid %}
   {% if open_tin %}
   <header class="lid">
@@ -35,6 +36,7 @@
   </div>
   {% if open_tin %}</div>{% endif %}
   <div class="clasp" aria-hidden="true"></div>
+  {% if tin_opening %}{{ tin_cover('opening-cover') }}{% endif %}
 </main>
 </body>
 </html>

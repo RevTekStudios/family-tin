@@ -90,6 +90,17 @@ class SharingTests(unittest.TestCase):
         self.assertEqual(self.other.get(shared).status_code, 404)
         self.assertEqual(self.post(self.guest, "/recipe/new", tin=1, name="Guest").status_code, 403)
 
+    def test_tin_opens_once_after_sign_in(self):
+        self.post(self.owner, "/logout")
+        login = self.owner.get("/login").text
+        self.assertIn('class="tin-cover ', login)
+        self.assertNotIn("open-tin", login)
+        self.assertEqual(self.post(
+            self.owner, "/login", email="owner@example.com", password="test-password",
+        ).location, "/")
+        self.assertIn("opening-cover", self.owner.get("/").text)
+        self.assertNotIn("opening-cover", self.owner.get("/").text)
+
     def test_copy_can_be_edited_without_changing_original(self):
         original = self.add_recipe(self.owner, 1, "Original Bread")
         self.invite_guest(1)

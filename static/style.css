@@ -37,11 +37,44 @@ body {
   background: url(lid.webp) center/cover no-repeat;
   transform-origin: center bottom;
 }
-.closed-lid {
-  height: clamp(56px, 13vw, 112px);
-  margin: 0 -9px 14px;
-  background: linear-gradient(180deg, #5f26324a, transparent 65%, #45251c80);
-  border-bottom: 6px double #a77745;
+.tin.closed {
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.closed .clasp { display: none; }
+.closed .paper { margin: 14px 8px 0; }
+.tin-cover {
+  border-radius: 22px;
+  box-shadow: 0 12px 25px #45260950;
+}
+.tin-cover-lid {
+  aspect-ratio: 3.6;
+  display: grid;
+  place-items: center;
+  border: 4px double #b78d59;
+  border-radius: 22px 22px 8px 8px;
+  background: linear-gradient(#f5d4a733, #44221544),
+    repeating-linear-gradient(90deg, #8534469c 0 24px, transparent 24px 48px),
+    repeating-linear-gradient(0deg, #8534469c 0 24px, #d5a77c 24px 48px);
+  box-shadow: inset 0 0 13px #57311a90;
+}
+.tin-cover-lid span {
+  padding: 4px 16px;
+  border: 3px double #a8804d;
+  border-radius: 8px;
+  background: #f6e3be;
+  color: var(--red);
+  font-size: clamp(1.4rem, 6vw, 2.6rem);
+  font-weight: bold;
+}
+.tin-cover-front {
+  aspect-ratio: 964 / 155;
+  border-radius: 0 0 22px 22px;
+  background: url(clasp.webp) center / 100% 100% no-repeat;
 }
 .settings-link {
   position: absolute; inset: 8% 5% auto auto;
@@ -173,16 +206,7 @@ small { display: block; }
 .transfer { border-top: 1px solid #b59569; padding-top: 12px; margin-top: 12px; }
 .notice { padding: 8px 12px; background: var(--sage); border-radius: 6px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.opening .lid { animation: open-lid .62s ease-out both; }
-.opening .paper { animation: fade-in .48s .34s ease-out both; }
-@keyframes open-lid {
-  from { transform: perspective(650px) rotateX(-83deg) scale(.94); filter: brightness(.72); }
-  to { transform: perspective(650px) rotateX(0) scale(1); filter: brightness(1); }
-}
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) {
-  .opening .lid, .opening .paper { animation: fade-in .2s ease-out both; }
-}
 @media print {
   body, .tin, .paper { padding: 0; width: 100%; background: white; color: black; border: 0; box-shadow: none; }
   .actions, .back, .clasp, .notice { display: none; }
@@ -198,8 +222,14 @@ small { display: block; }
   border: 0;
   border-radius: 0;
   overflow: visible;
-  background: url(open-tin.webp) center / contain no-repeat;
+  background: none;
   box-shadow: none;
+}
+.open-tin::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url(open-tin.webp) center / contain no-repeat;
 }
 .open-tin .lid {
   position: absolute;
@@ -224,7 +254,31 @@ small { display: block; }
   background: none;
   box-shadow: none;
 }
-.opening .lid { animation: none; }
+.opening-cover {
+  position: absolute;
+  inset: 0 0 auto;
+  pointer-events: none;
+  z-index: 1;
+  animation: lift-cover .65s ease-in-out both;
+}
+.opening-cover .tin-cover-lid {
+  transform-origin: center top;
+  animation: hinge-lift .65s ease-in-out both;
+}
+.opening::before, .opening .lid, .opening .tin-well, .opening .clasp {
+  animation: fade-in .42s .22s ease-out both;
+}
+@keyframes hinge-lift {
+  to { transform: perspective(600px) rotateX(-82deg); }
+}
+@keyframes lift-cover {
+  0%, 25% { opacity: 1; }
+  100% { opacity: 0; visibility: hidden; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .opening-cover { display: none; }
+  .opening::before, .opening .lid, .opening .tin-well, .opening .clasp { animation: none; }
+}
 @media screen and (max-width: 650px) {
   .open-tin {
     display: grid;
@@ -250,7 +304,7 @@ small { display: block; }
     background-position: center top;
   }
   .open-tin::before {
-    content: "";
+    position: static;
     grid-row: 2;
     background-size: 100% calc(100% * 1536 / 831);
     background-position: center calc(100% * 513 / 705);
@@ -274,7 +328,7 @@ small { display: block; }
 }
 @media print {
   .open-tin { aspect-ratio: auto; background: none; }
-  .open-tin .lid { display: none; }
+  .open-tin .lid, .open-tin::before, .tin-cover { display: none; }
   .tin-well { position: static; overflow: visible; }
   .open-tin .paper { padding: 0; }
 }

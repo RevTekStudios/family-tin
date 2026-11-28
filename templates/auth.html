@@ -1,10 +1,10 @@
 {% extends 'base.html' %}
-{% from 'forms.html' import csrf %}
+{% from 'forms.html' import csrf, tin_cover %}
 {% block title %}{{ 'Create account' if register else 'Sign in' }} · The Family Tin{% endblock %}
 {% block tin_class %}closed{% endblock %}
-{% block lid %}<div class="closed-lid" aria-hidden="true"></div>{% endblock %}
+{% block lid %}{{ tin_cover() }}{% endblock %}
 {% block body %}
-<h1>The Family Tin</h1>
+<h1 class="visually-hidden">The Family Tin</h1>
 <form method="post" class="stack">
   {{ csrf() }}
   {% if register %}<label>Nickname <input name="nickname" autocomplete="nickname" required maxlength="60"></label>{% endif %}

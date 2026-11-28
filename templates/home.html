@@ -1,6 +1,5 @@
 {% extends 'base.html' %}
 {% from 'forms.html' import csrf %}
-{% block tin_class %}{{ 'opening' if opened else '' }}{% endblock %}
 {% block body %}
 <h1 class="visually-hidden">The Family Tin</h1>
 <form class="stack" method="get" action="{{ url_for('home') }}">

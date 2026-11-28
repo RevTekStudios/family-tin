@@ -74,6 +74,11 @@ def close_db(error):
         connection.close()
 
 
+@app.context_processor
+def tin_opening():
+    return {"tin_opening": bool(g.get("user") and session.pop("opened", False))}
+
+
 @app.before_request
 def load_user():
     if request.endpoint in {"static", "health"}:
@@ -337,8 +342,7 @@ def home():
                and query.casefold() in " ".join(r[k] for k in ("name", "origin", "ingredients", "collection")).casefold()]
     return render_template("home.html", recipes=recipes, tins=tins, query=query, tab=tab,
                            has_invites=has_pending_invites(),
-                           collection=collection, collections=collections, source=source,
-                           opened=session.pop("opened", False))
+                           collection=collection, collections=collections, source=source)
 
 
 def recipe_form():

@@ -2,3 +2,9 @@
 {% macro action(path, label, style='secondary') %}
 <form method="post" action="{{ path }}">{{ csrf() }}<button class="{{ style }}">{{ label }}</button></form>
 {% endmacro %}
+{% macro tin_cover(extra_class='') %}
+<div class="tin-cover {{ extra_class }}" aria-hidden="true">
+  <div class="tin-cover-lid"><span>The Family Tin</span></div>
+  <div class="tin-cover-front"></div>
+</div>
+{% endmacro %}
