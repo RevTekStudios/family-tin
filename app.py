@@ -11,8 +11,16 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template,
                    request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from firebase_auth import AuthError, FirebaseAuthEmulator
+
 app = Flask(__name__)
 data_dir = Path(os.environ.get("FAMILY_TIN_DATA", Path(__file__).parent / "instance"))
+firebase_auth = None
+if os.environ.get("FAMILY_TIN_AUTH") == "firebase-emulator":
+    instance = Path(__file__).resolve().with_name("instance").resolve()
+    if not os.environ.get("FAMILY_TIN_DATA") or data_dir.resolve().is_relative_to(instance):
+        raise RuntimeError("Use a separate FAMILY_TIN_DATA directory for the Firebase Auth emulator.")
+    firebase_auth = FirebaseAuthEmulator(os.environ.get("FIREBASE_AUTH_EMULATOR_HOST", ""))
 data_dir.mkdir(parents=True, exist_ok=True)
 key_file = data_dir / "session.key"
 if not key_file.exists():
@@ -62,9 +70,14 @@ def load_user():
         if not token or not hmac.compare_digest(token, supplied):
             abort(400, "This form expired. Reload the page and try again.")
     session.setdefault("csrf", secrets.token_hex(24))
-    if request.method == "POST":
+    if request.method == "POST" and not (firebase_auth and request.endpoint in {"login", "register"}):
         db().execute("BEGIN IMMEDIATE")
-    g.user = one("SELECT id,email,nickname FROM users WHERE id=?", session.get("user"))
+    g.user = one(
+        """SELECT u.id,u.email,u.nickname FROM users u
+           LEFT JOIN firebase_identities f ON f.user=u.id
+           WHERE u.id=? AND (f.uid IS NOT NULL)=?""",
+        session.get("user"), firebase_auth is not None,
+    )
 
 
 @app.after_request
@@ -111,16 +124,74 @@ def start_session(user_id, remember=False):
     return redirect(url_for("invite", token=pending) if pending else url_for("home"))
 
 
+def firebase_login(email, password):
+    if 0 < len(password) <= 256:
+        try:
+            account = firebase_auth.sign_in(email, password)
+            user = one(
+                """SELECT u.id FROM users u JOIN firebase_identities f ON f.user=u.id
+                   WHERE f.uid=? AND u.email=?""", account["localId"], account["email"],
+            )
+            if user and firebase_auth.email_verified(account):
+                return start_session(user["id"], "remember" in request.form)
+            if user:
+                firebase_auth.send_verification(account)
+                flash("Verify your email before signing in. We sent a verification link.")
+                return None
+        except AuthError as error:
+            if str(error) == "UNAVAILABLE":
+                flash("Sign-in is temporarily unavailable. Try again.")
+                return None
+    flash("Check your email and password.")
+    return None
+
+
+def create_profile(email, nickname, password):
+    user_id = db().execute(
+        "INSERT INTO users(email,nickname,password) VALUES(?,?,?)", (email, nickname, password),
+    ).lastrowid
+    db().execute("INSERT INTO tins(owner,name,kind) VALUES(?,'My Tin','personal')", (user_id,))
+    return user_id
+
+
+def firebase_register(email, nickname, password):
+    try:
+        account = firebase_auth.sign_up(email, password)
+    except AuthError as error:
+        flash("Registration is temporarily unavailable." if str(error) == "UNAVAILABLE"
+              else "Could not create that account. Check your email and password.")
+        return None
+    db().execute("BEGIN IMMEDIATE")
+    if one("SELECT id FROM users WHERE email=?", email):
+        flash("That email already has an account. Sign in to continue.")
+        return None
+    user_id = create_profile(email, nickname, "")
+    db().execute("INSERT INTO firebase_identities(uid,user) VALUES(?,?)", (account["localId"], user_id))
+    db().commit()
+    try:
+        firebase_auth.send_verification(account)
+        flash("Account created. Verify your email before signing in.")
+    except AuthError:
+        flash("Account created. Try signing in to request a verification link.")
+    return redirect(url_for("login"))
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if g.user:
         return redirect(url_for("home"))
     if request.method == "POST":
-        user = one("SELECT * FROM users WHERE email=?", email_address())
+        email = email_address()
         password = request.form.get("password", "")
-        if user and len(password) <= 256 and check_password_hash(user["password"], password):
-            return start_session(user["id"], "remember" in request.form)
-        flash("Check your email and password.")
+        if firebase_auth:
+            response = firebase_login(email, password)
+            if response is not None:
+                return response
+        else:
+            user = one("SELECT * FROM users WHERE email=?", email)
+            if user and len(password) <= 256 and check_password_hash(user["password"], password):
+                return start_session(user["id"], "remember" in request.form)
+            flash("Check your email and password.")
     return render_template("auth.html", register=False)
 
 
@@ -136,12 +207,12 @@ def register():
             flash("Enter a nickname and a password of 8–256 characters.")
         elif one("SELECT id FROM users WHERE email=?", email):
             flash("That email already has an account. Sign in to continue.")
+        elif firebase_auth:
+            response = firebase_register(email, nickname, password)
+            if response is not None:
+                return response
         else:
-            user_id = db().execute(
-                "INSERT INTO users(email,nickname,password) VALUES(?,?,?)",
-                (email, nickname, generate_password_hash(password)),
-            ).lastrowid
-            db().execute("INSERT INTO tins(owner,name,kind) VALUES(?,'My Tin','personal')", (user_id,))
+            user_id = create_profile(email, nickname, generate_password_hash(password))
             db().commit()
             return start_session(user_id, "remember" in request.form)
     return render_template("auth.html", register=True)

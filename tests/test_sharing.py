@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import os
 import re
 import sqlite3
@@ -7,6 +8,8 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
+from urllib.request import urlopen
+from uuid import uuid4
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,19 +17,26 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class SharingTests(unittest.TestCase):
     def setUp(self):
+        self.app = self.load_app()
+        self.owner = self.register("owner")
+        self.guest = self.register("guest")
+        self.other = self.register("other")
+
+    def load_app(self, auth_mode="sqlite"):
         directory = tempfile.TemporaryDirectory(dir=ROOT)
         self.addCleanup(directory.cleanup)
         self.database_path = Path(directory.name) / "family-tin.sqlite3"
         spec = importlib.util.spec_from_file_location("app", ROOT / "app.py")
         module = importlib.util.module_from_spec(spec)
-        with patch.dict("os.environ", {"FAMILY_TIN_DATA": directory.name, "FAMILY_TIN_HTTPS": "0"}):
+        with patch.dict("os.environ", {
+            "FAMILY_TIN_DATA": directory.name,
+            "FAMILY_TIN_HTTPS": "0",
+            "FAMILY_TIN_AUTH": auth_mode,
+        }):
             spec.loader.exec_module(module)
         module.database.close()
-        self.app = module.app
-        self.app.testing = True
-        self.owner = self.register("owner")
-        self.guest = self.register("guest")
-        self.other = self.register("other")
+        module.app.testing = True
+        return module.app
 
     def register(self, nickname):
         client = self.app.test_client()
@@ -110,6 +120,39 @@ class SharingTests(unittest.TestCase):
         self.assertEqual(self.owner.get(owner_recipe).status_code, 404)
         self.assertIn("Sunday Soup", self.guest.get(owner_recipe).text)
         self.assertIn("Sunday Bread", self.guest.get(guest_recipe).text)
+
+    @unittest.skipUnless(os.environ.get("FIREBASE_AUTH_EMULATOR_HOST"), "Firebase Auth emulator is not running")
+    def test_firebase_registration_requires_verified_email(self):
+        app = self.load_app("firebase-emulator")
+        client = app.test_client()
+        email = f"{uuid4().hex}@example.com"
+        credentials = {"email": email, "password": "test-password"}
+        client.get("/register")
+        self.assertEqual(self.post(client, "/register", nickname="Cookie Baker", **credentials).location, "/login")
+        self.assertEqual(client.get("/").location, "/login")
+        self.assertIn("Verify your email", self.post(client, "/login", **credentials).text)
+
+        host = os.environ["FIREBASE_AUTH_EMULATOR_HOST"]
+        with urlopen(f"http://{host}/emulator/v1/projects/demo-family-tin/oobCodes", timeout=5) as response:
+            codes = json.load(response)["oobCodes"]
+        code = next(item["oobCode"] for item in codes if item["email"] == email)
+        from firebase_auth import FirebaseAuthEmulator
+        FirebaseAuthEmulator(host).request("update", oobCode=code)
+
+        self.assertIn("Check your email and password", self.post(
+            client, "/login", email=email, password="wrong-password",
+        ).text)
+        self.assertEqual(self.post(client, "/login", **credentials).location, "/")
+        self.assertIn("Cookie Baker", client.get("/settings").text)
+        with closing(sqlite3.connect(self.database_path)) as connection:
+            password, uid, name = connection.execute(
+                """SELECT u.password, f.uid, t.name FROM users u
+                   JOIN firebase_identities f ON f.user=u.id
+                   JOIN tins t ON t.owner=u.id WHERE u.email=?""", (email,),
+            ).fetchone()
+        self.assertEqual(password, "")
+        self.assertTrue(uid)
+        self.assertEqual(name, "My Tin")
 
     @unittest.skipUnless(os.environ.get("FIRESTORE_EMULATOR_HOST"), "Firestore emulator is not running")
     def test_firestore_round_trip_for_sharing_workflows(self):

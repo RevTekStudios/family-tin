@@ -46,3 +46,23 @@ npx.cmd --yes firebase-tools@15.37.0 emulators:exec --only firestore --project d
 ```
 
 The rehearsal runs the sharing flows against disposable SQLite fixtures, copies their resulting records to the local `demo-family-tin` emulator, and reads them back for comparison, including photo bytes. Flask still uses SQLite for normal requests. The emulator settings and rules are local test configuration.
+
+## Try Firebase Authentication locally
+
+Use the same emulator command above with `--only auth,firestore` to run both integration checks. For a manual browser test, start the Auth emulator in one terminal:
+
+```powershell
+$env:npm_config_cache = Join-Path $PWD '.venv/npm-cache'
+npx.cmd --yes firebase-tools@15.37.0 emulators:start --only auth --project demo-family-tin --config firebase.emulator.json
+```
+
+Start Flask in a second terminal with a separate demo data folder:
+
+```powershell
+$env:FAMILY_TIN_AUTH = 'firebase-emulator'
+$env:FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:9099'
+$env:FAMILY_TIN_DATA = Join-Path $PWD '.venv/auth-demo-data'
+.\.venv\Scripts\python.exe app.py
+```
+
+Create a demo account, open the verification link printed by the emulator, and sign in with the account email and password. Firebase Auth manages those credentials, and Family Tin stores the linked nickname and recipe data in the demo SQLite database. Use a fresh PowerShell terminal for the normal local app.
