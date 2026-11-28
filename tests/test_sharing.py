@@ -1,0 +1,108 @@
+import importlib.util
+import re
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class SharingTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory(dir=ROOT)
+        self.addCleanup(directory.cleanup)
+        spec = importlib.util.spec_from_file_location("app", ROOT / "app.py")
+        module = importlib.util.module_from_spec(spec)
+        with patch.dict("os.environ", {"FAMILY_TIN_DATA": directory.name, "FAMILY_TIN_HTTPS": "0"}):
+            spec.loader.exec_module(module)
+        module.database.close()
+        self.app = module.app
+        self.app.testing = True
+        self.owner = self.register("owner")
+        self.guest = self.register("guest")
+        self.other = self.register("other")
+
+    def register(self, nickname):
+        client = self.app.test_client()
+        client.get("/register")
+        response = self.post(
+            client, "/register", nickname=nickname,
+            email=f"{nickname}@example.com", password="test-password",
+        )
+        self.assertEqual(response.location, "/")
+        return client
+
+    def post(self, client, path, **fields):
+        with client.session_transaction() as session:
+            csrf = session["csrf"]
+        return client.post(path, data={"csrf": csrf, **fields})
+
+    def add_recipe(self, client, tin, name, **fields):
+        response = self.post(client, "/recipe/new", tin=tin, name=name, **fields)
+        self.assertEqual(response.status_code, 302)
+        self.assertRegex(response.location, r"^/recipe/\d+$")
+        return response.location
+
+    def invite_guest(self, tin):
+        self.assertEqual(self.post(
+            self.owner, f"/settings/tin/{tin}/invite", email="guest@example.com",
+        ).location, "/settings")
+        self.assertTrue(self.guest.get("/settings/invitations/status").json["pending"])
+        self.assertIn("Settings, pending invitations", self.guest.get("/").text)
+        self.assertFalse(self.other.get("/settings/invitations/status").json["pending"])
+        pattern = r'action="(/settings/invitations/[^"]+/accept)"'
+        inbox = self.guest.get("/settings").text
+        self.assertRegex(inbox, pattern)
+        self.assertNotRegex(self.other.get("/settings").text, pattern)
+        accept_path = re.search(pattern, inbox)[1]
+        self.assertEqual(self.post(self.other, accept_path).location, "/settings")
+        self.assertEqual(self.post(self.guest, accept_path).location, f"/?source={tin}")
+        self.assertFalse(self.guest.get("/settings/invitations/status").json["pending"])
+
+    def test_personal_sharing_keeps_shush_recipes_private(self):
+        shared = self.add_recipe(self.owner, 1, "Shared Biscuits")
+        private = self.add_recipe(self.owner, 1, "Secret Pie", shush="on")
+        self.assertEqual(self.guest.get(shared).status_code, 404)
+        self.invite_guest(1)
+        self.assertEqual(self.guest.get(shared).status_code, 200)
+        self.assertEqual(self.guest.get(private).status_code, 404)
+        self.assertEqual(self.post(self.guest, f"{private}/copy").status_code, 404)
+        home = self.guest.get("/").text
+        self.assertIn("Shared Biscuits", home)
+        self.assertNotIn("Secret Pie", home)
+        self.assertEqual(self.other.get(shared).status_code, 404)
+        self.assertEqual(self.post(self.guest, "/recipe/new", tin=1, name="Guest").status_code, 403)
+
+    def test_copy_can_be_edited_without_changing_original(self):
+        original = self.add_recipe(self.owner, 1, "Original Bread")
+        self.invite_guest(1)
+        self.assertEqual(self.post(self.guest, f"{original}/edit", name="Changed").status_code, 403)
+        response = self.post(self.guest, f"{original}/copy")
+        self.assertEqual(response.status_code, 302)
+        copy = response.location
+        self.assertNotEqual(copy, original)
+        self.assertIn("Original Bread", self.guest.get(copy).text)
+        self.assertEqual(self.post(self.guest, f"{copy}/edit", name="Guest Bread").location, copy)
+        self.assertIn("Guest Bread", self.guest.get(copy).text)
+        self.assertIn("Original Bread", self.owner.get(original).text)
+        self.assertEqual(self.owner.get(copy).status_code, 404)
+
+    def test_family_recipes_stay_after_ownership_transfer_and_departure(self):
+        self.assertEqual(self.post(self.owner, "/settings/family", name="Sunday Tin").location, "/settings")
+        self.invite_guest(4)
+        owner_recipe = self.add_recipe(self.owner, 4, "Sunday Soup")
+        guest_recipe = self.add_recipe(self.guest, 4, "Sunday Bread")
+        self.assertEqual(self.owner.get(guest_recipe).status_code, 200)
+        self.assertEqual(self.guest.get(owner_recipe).status_code, 200)
+        self.assertEqual(self.owner.get(f"{guest_recipe}/edit").status_code, 403)
+        self.assertEqual(self.guest.get(f"{owner_recipe}/edit").status_code, 403)
+        self.assertEqual(self.post(self.owner, "/settings/tin/4/leave").status_code, 403)
+        self.assertEqual(self.post(self.owner, "/settings/tin/4/transfer", recipient=2).location, "/settings")
+        self.assertEqual(self.post(self.other, "/settings/tin/4/accept").status_code, 403)
+        self.assertEqual(self.post(self.guest, "/settings/tin/4/accept").location, "/settings")
+        self.assertEqual(self.post(self.owner, "/settings/tin/4/leave").location, "/settings")
+        self.assertEqual(self.owner.get(owner_recipe).status_code, 404)
+        self.assertIn("Sunday Soup", self.guest.get(owner_recipe).text)
+        self.assertIn("Sunday Bread", self.guest.get(guest_recipe).text)

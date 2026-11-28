@@ -24,4 +24,12 @@ Open http://127.0.0.1:5000 and choose **Create an account**. These commands use 
 
 ## Local testing scope
 
+Run the automated invitation, recipe permissions, copy, and ownership checks from the project folder:
+
+```powershell
+.\.venv\Scripts\python.exe -B -m unittest discover -s tests -v
+```
+
+The tests create disposable SQLite databases with synthetic accounts and recipes. They leave your `instance` folder and live Firebase project untouched.
+
 Invitations appear in the recipient's Settings on the same Family Tin instance. A copyable invitation link is also available after sending. Real use across devices needs a hosted HTTPS instance and an email verification and password reset flow. The PWA includes a manifest, home-screen icons, and a service worker. Settings includes desktop and mobile installation instructions. The app requires a live connection for recipes, and phone installation needs an HTTPS deployment. Adding from a photo attaches the original files for manual transcription.
