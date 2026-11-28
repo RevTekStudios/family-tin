@@ -1,6 +1,7 @@
 import json
 import re
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
 from urllib.request import ProxyHandler, Request, build_opener
 
 
@@ -8,16 +9,25 @@ class AuthError(Exception):
     pass
 
 
-class FirebaseAuthEmulator:
-    def __init__(self, host):
+class FirebaseAuth:
+    def __init__(self, api_key, host=None):
+        if not api_key:
+            raise RuntimeError("Set FAMILY_TIN_FIREBASE_API_KEY for live Firebase Authentication.")
+        self.base_url = "https://identitytoolkit.googleapis.com/v1"
+        self.api_query = urlencode({"key": api_key})
+        if host is not None:
+            self.base_url = self.emulator_url(host)
+        self.http = build_opener(ProxyHandler({}))
+
+    @staticmethod
+    def emulator_url(host):
         if not re.fullmatch(r"127\.0\.0\.1:[1-9][0-9]{0,4}", host):
             raise RuntimeError("Firebase Auth requires a local emulator at 127.0.0.1.")
-        self.base_url = f"http://{host}/identitytoolkit.googleapis.com/v1"
-        self.http = build_opener(ProxyHandler({}))
+        return f"http://{host}/identitytoolkit.googleapis.com/v1"
 
     def request(self, action, **payload):
         request = Request(
-            f"{self.base_url}/accounts:{action}?key=demo-family-tin",
+            f"{self.base_url}/accounts:{action}?{self.api_query}",
             data=json.dumps(payload).encode(),
             headers={"Content-Type": "application/json"},
         )
@@ -47,8 +57,19 @@ class FirebaseAuthEmulator:
             return self.sign_in(email, password)
 
     def email_verified(self, account):
-        users = self.request("lookup", idToken=account["idToken"])["users"]
-        return len(users) == 1 and users[0].get("emailVerified", False)
+        user = self.lookup(account["idToken"])
+        return user.get("emailVerified", False)
+
+    def lookup(self, token):
+        users = self.request("lookup", idToken=token).get("users", [])
+        if len(users) != 1:
+            raise AuthError("INVALID_ID_TOKEN")
+        return users[0]
 
     def send_verification(self, account):
         self.request("sendOobCode", requestType="VERIFY_EMAIL", idToken=account["idToken"])
+
+
+class FirebaseAuthEmulator(FirebaseAuth):
+    def __init__(self, host):
+        super().__init__("demo-family-tin", host)

@@ -1,0 +1,11 @@
+**
+!Dockerfile
+!app.py
+!firebase_auth.py
+!schema.sql
+!requirements.txt
+!requirements-cloud-run.txt
+!static/
+!static/**
+!templates/
+!templates/**

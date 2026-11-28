@@ -13,5 +13,15 @@
   <label class="check"><input name="remember" type="checkbox"> Stay signed in</label>
   <button>{{ 'Create account' if register else 'Open the Tin' }}</button>
 </form>
+{% if config.GOOGLE_SIGN_IN %}
+<form class="google-sign-in stack" method="post" action="{{ url_for('google_login') }}"
+      data-google-config="{{ config.GOOGLE_SIGN_IN | tojson | forceescape }}">
+  {{ csrf() }}
+  <input type="hidden" name="id_token">
+  <button type="button" class="secondary" disabled>Continue with Google</button>
+  <small role="status" hidden></small>
+</form>
+<script type="module" src="{{ url_for('static', filename='google-sign-in.js') }}"></script>
+{% endif %}
 <p class="center"><a href="{{ url_for('login' if register else 'register') }}">{{ 'Back to sign in' if register else 'Create an account' }}</a></p>
 {% endblock %}

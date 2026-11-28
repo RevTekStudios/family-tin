@@ -66,3 +66,11 @@ $env:FAMILY_TIN_DATA = Join-Path $PWD '.venv/auth-demo-data'
 ```
 
 Create a demo account, open the verification link printed by the emulator, and sign in with the account email and password. Firebase Auth manages those credentials, and Family Tin stores the linked nickname and recipe data in the demo SQLite database. Use a fresh PowerShell terminal for the normal local app.
+
+## Cloud Run staging
+
+The Dockerfile runs Flask through Gunicorn and serves a health check at `/healthz`. Cloud Run requires `FAMILY_TIN_AUTH=firebase` and `FAMILY_TIN_FIREBASE_API_KEY` from the `family-tin` Firebase web app configuration. Add the deployed service hostname under Firebase Authentication’s **Authorized domains** before testing Google sign-in.
+
+Use a separately named staging service with a maximum of one instance. The container uses disposable SQLite data for profiles, tins, and recipes. Those records can disappear when the instance is replaced. Firebase test accounts persist until removed from Firebase Authentication. Use synthetic data until the Firestore backend is connected.
+
+The Cloud Run upload and Docker build use file allowlists that exclude the local `instance` folder, virtual environment, and test logs.

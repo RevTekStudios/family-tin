@@ -11,16 +11,30 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template,
                    request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from firebase_auth import AuthError, FirebaseAuthEmulator
+from firebase_auth import AuthError, FirebaseAuth, FirebaseAuthEmulator
 
 app = Flask(__name__)
 data_dir = Path(os.environ.get("FAMILY_TIN_DATA", Path(__file__).parent / "instance"))
 firebase_auth = None
-if os.environ.get("FAMILY_TIN_AUTH") == "firebase-emulator":
+auth_mode = os.environ.get("FAMILY_TIN_AUTH", "sqlite")
+if auth_mode not in {"sqlite", "firebase", "firebase-emulator"}:
+    raise RuntimeError("Unknown FAMILY_TIN_AUTH mode.")
+if os.environ.get("K_SERVICE") and auth_mode != "firebase":
+    raise RuntimeError("Cloud Run staging requires live Firebase Authentication.")
+if auth_mode != "sqlite":
     instance = Path(__file__).resolve().with_name("instance").resolve()
     if not os.environ.get("FAMILY_TIN_DATA") or data_dir.resolve().is_relative_to(instance):
-        raise RuntimeError("Use a separate FAMILY_TIN_DATA directory for the Firebase Auth emulator.")
+        raise RuntimeError("Use a separate FAMILY_TIN_DATA directory for Firebase Authentication.")
+if auth_mode == "firebase-emulator":
     firebase_auth = FirebaseAuthEmulator(os.environ.get("FIREBASE_AUTH_EMULATOR_HOST", ""))
+elif auth_mode == "firebase":
+    api_key = os.environ.get("FAMILY_TIN_FIREBASE_API_KEY", "")
+    firebase_auth = FirebaseAuth(api_key)
+    app.config["GOOGLE_SIGN_IN"] = {
+        "apiKey": api_key,
+        "authDomain": "family-tin.firebaseapp.com",
+        "projectId": "family-tin",
+    }
 data_dir.mkdir(parents=True, exist_ok=True)
 key_file = data_dir / "session.key"
 if not key_file.exists():
@@ -33,7 +47,7 @@ app.config.update(
     SECRET_KEY=key_file.read_text().strip(),
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
-    SESSION_COOKIE_SECURE=os.environ.get("FAMILY_TIN_HTTPS") == "1",
+    SESSION_COOKIE_SECURE=bool(os.environ.get("K_SERVICE")) or os.environ.get("FAMILY_TIN_HTTPS") == "1",
     MAX_CONTENT_LENGTH=18 * 1024 * 1024,
     PERMANENT_SESSION_LIFETIME=30 * 24 * 3600,
 )
@@ -62,7 +76,7 @@ def close_db(error):
 
 @app.before_request
 def load_user():
-    if request.endpoint == "static":
+    if request.endpoint in {"static", "health"}:
         return
     if request.method == "POST":
         token = session.get("csrf")
@@ -70,7 +84,7 @@ def load_user():
         if not token or not hmac.compare_digest(token, supplied):
             abort(400, "This form expired. Reload the page and try again.")
     session.setdefault("csrf", secrets.token_hex(24))
-    if request.method == "POST" and not (firebase_auth and request.endpoint in {"login", "register"}):
+    if request.method == "POST" and not (firebase_auth and request.endpoint in {"login", "register", "google_login"}):
         db().execute("BEGIN IMMEDIATE")
     g.user = one(
         """SELECT u.id,u.email,u.nickname FROM users u
@@ -85,10 +99,13 @@ def protect_responses(response):
     if request.endpoint != "static":
         response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; style-src 'self'; img-src 'self'; "
-        "base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
-    )
+    policy = "default-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+    if app.config.get("GOOGLE_SIGN_IN") and request.endpoint in {"login", "register"}:
+        policy += ("; script-src 'self' https://www.gstatic.com https://apis.google.com"
+                   "; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com"
+                   "; frame-src https://family-tin.firebaseapp.com")
+        response.headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
+    response.headers["Content-Security-Policy"] = policy
     response.headers["Referrer-Policy"] = "no-referrer"
     return response
 
@@ -174,6 +191,43 @@ def firebase_register(email, nickname, password):
     except AuthError:
         flash("Account created. Try signing in to request a verification link.")
     return redirect(url_for("login"))
+
+
+@app.post("/login/google")
+def google_login():
+    if not app.config.get("GOOGLE_SIGN_IN"):
+        abort(404)
+    if g.user:
+        return redirect(url_for("home"))
+    token = value("id_token", 8192)
+    if not token:
+        return redirect(url_for("login"))
+    try:
+        account = firebase_auth.lookup(token)
+    except AuthError:
+        flash("Google sign-in could not be completed. Try again.")
+        return redirect(url_for("login"))
+    email = account.get("email", "").strip().lower()
+    providers = {provider["providerId"] for provider in account.get("providerUserInfo", [])}
+    if not email or not account.get("emailVerified") or account.get("disabled") or "google.com" not in providers:
+        flash("Use a verified Google account to sign in.")
+        return redirect(url_for("login"))
+
+    db().execute("BEGIN IMMEDIATE")
+    user = one(
+        """SELECT u.id,u.email FROM users u JOIN firebase_identities f ON f.user=u.id
+           WHERE f.uid=?""", account["localId"],
+    )
+    if user and user["email"] == email:
+        return start_session(user["id"])
+    if user or one("SELECT id FROM users WHERE email=?", email):
+        flash("This sign-in does not match the existing Family Tin profile.")
+        return redirect(url_for("login"))
+    nickname = (account.get("displayName") or "").strip()[:60] or "Family Member"
+    user_id = create_profile(email, nickname, "")
+    db().execute("INSERT INTO firebase_identities(uid,user) VALUES(?,?)", (account["localId"], user_id))
+    db().commit()
+    return start_session(user_id)
 
 
 @app.route("/login", methods=["GET", "POST"])
@@ -596,6 +650,11 @@ def accept_transfer(tin_id):
 @app.get("/sw.js")
 def service_worker():
     return app.send_static_file("sw.js")
+
+
+@app.get("/healthz")
+def health():
+    return {"status": "ok"}
 
 
 @app.errorhandler(400)

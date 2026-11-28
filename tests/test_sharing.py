@@ -32,6 +32,7 @@ class SharingTests(unittest.TestCase):
             "FAMILY_TIN_DATA": directory.name,
             "FAMILY_TIN_HTTPS": "0",
             "FAMILY_TIN_AUTH": auth_mode,
+            "FAMILY_TIN_FIREBASE_API_KEY": "test-api-key",
         }):
             spec.loader.exec_module(module)
         module.database.close()
@@ -153,6 +154,39 @@ class SharingTests(unittest.TestCase):
         self.assertEqual(password, "")
         self.assertTrue(uid)
         self.assertEqual(name, "My Tin")
+
+    def test_google_sign_in_uses_verified_firebase_identity(self):
+        app = self.load_app("firebase")
+        client = app.test_client()
+        response = client.get("/login")
+        self.assertIn("Continue with Google", response.text)
+        self.assertIn("https://family-tin.firebaseapp.com", response.headers["Content-Security-Policy"])
+        self.assertEqual(client.get("/healthz").json, {"status": "ok"})
+        self.assertEqual(client.post("/login/google", data={"id_token": "fixture"}).status_code, 400)
+
+        account = {
+            "localId": "firebase-uid",
+            "email": "baker@example.com",
+            "emailVerified": False,
+            "displayName": "Cookie Baker",
+            "providerUserInfo": [{"providerId": "google.com"}],
+        }
+        with patch("firebase_auth.FirebaseAuth.lookup", return_value=account) as lookup:
+            response = self.post(client, "/login/google", id_token="fixture")
+            self.assertEqual(response.location, "/login")
+            self.assertEqual(client.get("/").location, "/login")
+            account["emailVerified"] = True
+            self.assertEqual(self.post(client, "/login/google", id_token="fixture").location, "/")
+            lookup.assert_called_with("fixture")
+            self.assertIn("Cookie Baker", client.get("/settings").text)
+
+            second = app.test_client()
+            second.get("/login")
+            account["localId"] = "different-firebase-uid"
+            self.assertEqual(self.post(second, "/login/google", id_token="fixture").location, "/login")
+            self.assertEqual(second.get("/").location, "/login")
+        with closing(sqlite3.connect(self.database_path)) as connection:
+            self.assertEqual(connection.execute("SELECT uid FROM firebase_identities").fetchall(), [("firebase-uid",)])
 
     @unittest.skipUnless(os.environ.get("FIRESTORE_EMULATOR_HOST"), "Firestore emulator is not running")
     def test_firestore_round_trip_for_sharing_workflows(self):
