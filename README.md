@@ -33,3 +33,16 @@ Run the automated invitation, recipe permissions, copy, and ownership checks fro
 The tests create disposable SQLite databases with synthetic accounts and recipes. They leave your `instance` folder and live Firebase project untouched.
 
 Invitations appear in the recipient's Settings on the same Family Tin instance. A copyable invitation link is also available after sending. Real use across devices needs a hosted HTTPS instance and an email verification and password reset flow. The PWA includes a manifest, home-screen icons, and a service worker. Settings includes desktop and mobile installation instructions. The app requires a live connection for recipes, and phone installation needs an HTTPS deployment. Adding from a photo attaches the original files for manual transcription.
+
+## Rehearse the Firestore data transfer
+
+Run these commands from the project folder with Node.js, npm, and Java installed:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-firestore.txt
+$env:npm_config_cache = Join-Path $PWD '.venv/npm-cache'
+$env:FIREBASE_EMULATORS_PATH = Join-Path $PWD '.venv/firebase-emulators'
+npx.cmd --yes firebase-tools@15.37.0 emulators:exec --only firestore --project demo-family-tin --config firebase.emulator.json ".venv\Scripts\python.exe -B -m unittest discover -s tests -v"
+```
+
+The rehearsal runs the sharing flows against disposable SQLite fixtures, copies their resulting records to the local `demo-family-tin` emulator, and reads them back for comparison, including photo bytes. Flask still uses SQLite for normal requests. The emulator settings and rules are local test configuration.

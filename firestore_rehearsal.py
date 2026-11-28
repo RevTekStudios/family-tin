@@ -1,0 +1,67 @@
+"""Copy a synthetic SQLite fixture into a local Firestore emulator."""
+
+import os
+import re
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+from uuid import uuid4
+
+from google.auth.credentials import AnonymousCredentials
+from google.cloud import firestore
+
+
+TABLE_KEYS = {
+    "users": ("id",),
+    "tins": ("id",),
+    "members": ("tin", "user"),
+    "shares": ("tin", "user"),
+    "invites": ("token",),
+    "transfers": ("tin",),
+    "recipes": ("id",),
+    "photos": ("id",),
+    "favorites": ("user", "recipe"),
+}
+PHOTO_CHUNK_SIZE = 512 * 1024
+
+
+def emulator_client():
+    endpoint = os.environ.get("FIRESTORE_EMULATOR_HOST", "")
+    if not re.fullmatch(r"127\.0\.0\.1:[1-9][0-9]{0,4}", endpoint):
+        raise RuntimeError("Set FIRESTORE_EMULATOR_HOST to the local Firestore emulator.")
+    return firestore.Client(project="demo-family-tin", credentials=AnonymousCredentials())
+
+
+def copy_fixture(source):
+    """Create a new isolated import and record completion only after all writes."""
+    source = Path(source).resolve(strict=True)
+    instance = Path(__file__).resolve().with_name("instance").resolve()
+    if source.is_relative_to(instance):
+        raise ValueError("Use a disposable fixture outside the instance folder.")
+    client = emulator_client()
+    run = client.collection("rehearsals").document(uuid4().hex)
+    with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as connection:
+        connection.row_factory = sqlite3.Row
+        connection.execute("BEGIN")
+        counts = {}
+        for table, keys in TABLE_KEYS.items():
+            counts[table] = 0
+            for row in connection.execute(f"SELECT * FROM {table}"):
+                record = dict(row)
+                key = "-".join(str(record[column]) for column in keys)
+                doc = run.collection(table).document(key)
+                if table == "photos":
+                    data = record.pop("data")
+                    batch = client.batch()
+                    chunks = doc.collection("chunks")
+                    chunk_count = 0
+                    for offset in range(0, len(data), PHOTO_CHUNK_SIZE):
+                        batch.set(chunks.document(str(chunk_count)), {"data": data[offset:offset + PHOTO_CHUNK_SIZE]})
+                        chunk_count += 1
+                    batch.set(doc, {**record, "chunks": chunk_count})
+                    batch.commit()
+                else:
+                    doc.set(record)
+                counts[table] += 1
+    run.set({"counts": counts})
+    return run

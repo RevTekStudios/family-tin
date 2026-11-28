@@ -1,7 +1,10 @@
 import importlib.util
+import os
 import re
+import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -13,6 +16,7 @@ class SharingTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory(dir=ROOT)
         self.addCleanup(directory.cleanup)
+        self.database_path = Path(directory.name) / "family-tin.sqlite3"
         spec = importlib.util.spec_from_file_location("app", ROOT / "app.py")
         module = importlib.util.module_from_spec(spec)
         with patch.dict("os.environ", {"FAMILY_TIN_DATA": directory.name, "FAMILY_TIN_HTTPS": "0"}):
@@ -106,3 +110,47 @@ class SharingTests(unittest.TestCase):
         self.assertEqual(self.owner.get(owner_recipe).status_code, 404)
         self.assertIn("Sunday Soup", self.guest.get(owner_recipe).text)
         self.assertIn("Sunday Bread", self.guest.get(guest_recipe).text)
+
+    @unittest.skipUnless(os.environ.get("FIRESTORE_EMULATOR_HOST"), "Firestore emulator is not running")
+    def test_firestore_round_trip_for_sharing_workflows(self):
+        from firestore_rehearsal import TABLE_KEYS, copy_fixture
+
+        self.test_personal_sharing_keeps_shush_recipes_private()
+        self.test_copy_can_be_edited_without_changing_original()
+        self.test_family_recipes_stay_after_ownership_transfer_and_departure()
+        data = b"\x89PNG\r\n\x1a\n" + bytes(1024 * 1024)
+        recipe = self.add_recipe(self.guest, 4, "Recipe with photo")
+        recipe_id = int(recipe.rsplit("/", 1)[1])
+        with closing(sqlite3.connect(self.database_path)) as connection, connection:
+            photo_id = connection.execute(
+                "INSERT INTO photos(recipe,mime,data) VALUES(?,?,?)",
+                (recipe_id, "image/png", data),
+            ).lastrowid
+        self.assertEqual(self.guest.get(f"/photo/{photo_id}").data, data)
+        self.assertEqual(self.post(self.guest, f"{recipe}/favorite").status_code, 302)
+        self.assertEqual(self.post(
+            self.owner, "/settings/tin/1/invite", email="other@example.com",
+        ).status_code, 302)
+
+        run = copy_fixture(self.database_path)
+        counts = run.get().to_dict()["counts"]
+        with closing(sqlite3.connect(self.database_path)) as connection:
+            connection.row_factory = sqlite3.Row
+            for table, keys in TABLE_KEYS.items():
+                with self.subTest(table=table):
+                    snapshots = list(run.collection(table).stream())
+                    rows = connection.execute(f"SELECT * FROM {table}").fetchall()
+                    self.assertEqual(len(snapshots), len(rows))
+                    self.assertEqual(counts[table], len(rows))
+                    documents = {snapshot.id: snapshot for snapshot in snapshots}
+                    for row in rows:
+                        key = "-".join(str(row[column]) for column in keys)
+                        snapshot = documents[key]
+                        record = snapshot.to_dict()
+                        if table == "photos":
+                            chunks = snapshot.reference.collection("chunks")
+                            record["data"] = b"".join(
+                                chunks.document(str(index)).get().to_dict()["data"]
+                                for index in range(record.pop("chunks"))
+                            )
+                        self.assertEqual(record, dict(row))
