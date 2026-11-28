@@ -9,8 +9,9 @@
 }
 * { box-sizing: border-box; }
 body {
+  --page-gutter: clamp(0px, 3vw, 32px);
   margin: 0;
-  padding: clamp(0px, 3vw, 32px);
+  padding: var(--page-gutter);
   background: radial-gradient(ellipse at top, #f7ecdc, #d3b696);
   color: var(--ink);
   font-family: Georgia, serif;
@@ -224,6 +225,53 @@ small { display: block; }
   box-shadow: none;
 }
 .opening .lid { animation: none; }
+@media screen and (max-width: 650px) {
+  .open-tin {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    min-height: calc(100vh - 2 * var(--page-gutter));
+    min-height: calc(100dvh - 2 * var(--page-gutter));
+    background: none;
+  }
+
+  /* Slice the photo at y=513 and y=1344. Only the interior stretches. */
+  .open-tin .lid, .open-tin::before, .open-tin .clasp {
+    grid-column: 1;
+    background-image: url(open-tin.webp);
+    background-repeat: no-repeat;
+  }
+  .open-tin .lid {
+    grid-row: 1;
+    position: relative;
+    inset: auto;
+    height: auto;
+    aspect-ratio: 1024 / 513;
+    background-size: 100% calc(100% * 1536 / 513);
+    background-position: center top;
+  }
+  .open-tin::before {
+    content: "";
+    grid-row: 2;
+    background-size: 100% calc(100% * 1536 / 831);
+    background-position: center calc(100% * 513 / 705);
+  }
+  .open-tin .tin-well {
+    grid-area: 2 / 1;
+    position: relative;
+    inset: auto;
+    min-height: 0;
+    margin-inline: 7.1%;
+  }
+  .open-tin .clasp {
+    grid-row: 3;
+    display: block;
+    height: auto;
+    margin: 0;
+    aspect-ratio: 1024 / 192;
+    background-size: 100% 800%;
+    background-position: center bottom;
+  }
+}
 @media print {
   .open-tin { aspect-ratio: auto; background: none; }
   .open-tin .lid { display: none; }
