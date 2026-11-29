@@ -2,6 +2,45 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(console.error);
 }
 
+const installButton = document.querySelector('[data-install-app]');
+if (installButton) {
+  const status = document.querySelector('[data-install-status]');
+  let installPrompt;
+  let installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const showInstalled = () => {
+    installed = true;
+    installPrompt = null;
+    installButton.hidden = true;
+    status.textContent = 'Family Tin is installed.';
+    status.hidden = false;
+  };
+
+  if (installed) showInstalled();
+  window.addEventListener('beforeinstallprompt', event => {
+    if (installed) return;
+    event.preventDefault();
+    installPrompt = event;
+    installButton.hidden = false;
+    status.hidden = true;
+  });
+  window.addEventListener('appinstalled', showInstalled);
+  installButton.addEventListener('click', async () => {
+    if (!installPrompt) return;
+    const prompt = installPrompt;
+    installPrompt = null;
+    installButton.hidden = true;
+    try {
+      await prompt.prompt();
+      if ((await prompt.userChoice).outcome === 'accepted' || installed) return;
+      status.textContent = 'Installation canceled. You can still use your browser’s install menu.';
+    } catch {
+      if (installed) return;
+      status.textContent = 'Use the installation steps below to add Family Tin.';
+    }
+    status.hidden = false;
+  });
+}
+
 document.querySelectorAll('[data-submit]').forEach(select => {
   select.addEventListener('change', () => select.form.requestSubmit());
 });

@@ -147,6 +147,8 @@ fieldset, .panel { border: 1px solid #b59569; border-radius: 9px; padding: 13px;
   stroke-linecap: round;
 }
 .tin-access, .install-guide details + details { margin-top: 8px; }
+.install-guide [data-install-app]:not([hidden]) { margin-bottom: 8px; }
+.install-guide [data-install-app][hidden] { display: none; }
 .panel summary { cursor: pointer; color: var(--accent); }
 .panel details[open] summary, .panel[open] summary { margin-bottom: 8px; }
 .invite-link { margin-bottom: 8px; }
