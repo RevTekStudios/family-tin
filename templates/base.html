@@ -12,7 +12,7 @@
   <title>{% block title %}The Family Tin{% endblock %}</title>
 </head>
 <body>
-{% set open_tin = g.user and request.endpoint not in ("login", "register") %}
+{% set open_tin = g.user and request.endpoint not in ("login", "register", "forgot_password") %}
 <main class="tin{% if open_tin %} open-tin{% endif %}{% if tin_opening %} opening{% endif %} {% block tin_class %}{% endblock %}">
   {% block lid %}
   {% if open_tin %}

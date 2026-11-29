@@ -1,27 +1,47 @@
 {% extends 'base.html' %}
 {% from 'forms.html' import csrf, tin_cover %}
-{% block title %}{{ 'Create account' if register else 'Sign in' }} · The Family Tin{% endblock %}
+{% block title %}{{ 'Reset password' if reset_password else 'Create account' if register else 'Sign in' }} · The Family Tin{% endblock %}
 {% block tin_class %}closed{% endblock %}
-{% block lid %}{{ tin_cover() }}{% endblock %}
+{% block lid %}
+<h1>The Family Tin</h1>
+{{ tin_cover() }}
+{% endblock %}
 {% block body %}
-<h1 class="visually-hidden">The Family Tin</h1>
-<form method="post" class="stack">
+<form id="auth-credentials" method="post" class="stack">
   {{ csrf() }}
   {% if register %}<label>Nickname <input name="nickname" autocomplete="nickname" required maxlength="60"></label>{% endif %}
-  <label>Email <input name="email" type="email" autocomplete="username" required maxlength="254"></label>
+  <label>Email <input name="email" type="email" autocomplete="{{ 'email' if reset_password else 'username' }}" required maxlength="254"></label>
+  {% if not reset_password %}
   <label>Password <input name="password" type="password" autocomplete="{{ 'new-password' if register else 'current-password' }}" required maxlength="256" {% if register %}minlength="8"{% endif %}></label>
   <label class="check"><input name="remember" type="checkbox"> Stay signed in</label>
-  <button>{{ 'Create account' if register else 'Open the Tin' }}</button>
+  {% endif %}
 </form>
-{% if config.GOOGLE_SIGN_IN %}
-<form class="google-sign-in stack" method="post" action="{{ url_for('google_login') }}"
+<div class="auth-actions">
+  <button form="auth-credentials">{{ 'Send reset link' if reset_password else 'Create account' if register else 'Open the Tin' }}</button>
+{% if config.GOOGLE_SIGN_IN and not reset_password %}
+<form class="google-sign-in" method="post" action="{{ url_for('google_login') }}"
       data-google-config="{{ config.GOOGLE_SIGN_IN | tojson | forceescape }}">
   {{ csrf() }}
   <input type="hidden" name="id_token">
-  <button type="button" class="secondary" disabled>Continue with Google</button>
-  <small role="status" hidden></small>
+  <button type="button" class="google-button" aria-label="Continue with Google" title="Continue with Google" disabled>
+    <svg viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5h6.6c3.9-3.6 6.1-8.8 6.1-14.9Z"/>
+      <path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.6l-6.6-5a12.3 12.3 0 0 1-18.3-6.5H5.8V33A20 20 0 0 0 24 44Z"/>
+      <path fill="#FBBC05" d="M12.6 27.9a12 12 0 0 1 0-7.8V15H5.8a20 20 0 0 0 0 18l6.8-5.1Z"/>
+      <path fill="#EA4335" d="M24 12c3 0 5.6 1 7.6 3l5.9-5.8A19 19 0 0 0 24 4 20 20 0 0 0 5.8 15l6.8 5.1A12 12 0 0 1 24 12Z"/>
+    </svg>
+  </button>
 </form>
 <script type="module" src="{{ url_for('static', filename='google-sign-in.js') }}"></script>
 {% endif %}
-<p class="center"><a href="{{ url_for('login' if register else 'register') }}">{{ 'Back to sign in' if register else 'Create an account' }}</a></p>
+</div>
+{% if config.GOOGLE_SIGN_IN and not reset_password %}<small id="google-sign-in-status" role="status" hidden></small>{% endif %}
+<nav class="auth-links" aria-label="Account options">
+  {% if register or reset_password %}
+  <a href="{{ url_for('login') }}">Back to sign in</a>
+  {% else %}
+  <a href="{{ url_for('register') }}">Create an account</a>
+  {% if firebase_auth_available %}<a href="{{ url_for('forgot_password') }}">Forgot password?</a>{% endif %}
+  {% endif %}
+</nav>
 {% endblock %}

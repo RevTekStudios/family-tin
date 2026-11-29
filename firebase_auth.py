@@ -69,6 +69,9 @@ class FirebaseAuth:
     def send_verification(self, account):
         self.request("sendOobCode", requestType="VERIFY_EMAIL", idToken=account["idToken"])
 
+    def send_password_reset(self, email):
+        self.request("sendOobCode", requestType="PASSWORD_RESET", email=email)
+
 
 class FirebaseAuthEmulator(FirebaseAuth):
     def __init__(self, host):

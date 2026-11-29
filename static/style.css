@@ -46,35 +46,16 @@ body {
   box-shadow: none;
 }
 .closed .clasp { display: none; }
-.closed .paper { margin: 14px 8px 0; }
+.closed h1 { margin: .3em 0 .15em; }
+.closed .paper { width: min(calc(100% - 24px), 420px); margin: 8px auto 0; }
 .tin-cover {
-  border-radius: 22px;
-  box-shadow: 0 12px 25px #45260950;
+  width: min(94%, 500px);
+  margin-inline: auto;
 }
 .tin-cover-lid {
-  aspect-ratio: 3.6;
-  display: grid;
-  place-items: center;
-  border: 4px double #b78d59;
-  border-radius: 22px 22px 8px 8px;
-  background: linear-gradient(#f5d4a733, #44221544),
-    repeating-linear-gradient(90deg, #8534469c 0 24px, transparent 24px 48px),
-    repeating-linear-gradient(0deg, #8534469c 0 24px, #d5a77c 24px 48px);
-  box-shadow: inset 0 0 13px #57311a90;
-}
-.tin-cover-lid span {
-  padding: 4px 16px;
-  border: 3px double #a8804d;
-  border-radius: 8px;
-  background: #f6e3be;
-  color: var(--red);
-  font-size: clamp(1.4rem, 6vw, 2.6rem);
-  font-weight: bold;
-}
-.tin-cover-front {
-  aspect-ratio: 964 / 155;
-  border-radius: 0 0 22px 22px;
-  background: url(clasp.webp) center / 100% 100% no-repeat;
+  display: block;
+  width: 100%;
+  height: auto;
 }
 .settings-link {
   position: absolute; inset: 8% 5% auto auto;
@@ -151,7 +132,13 @@ fieldset, .panel { border: 1px solid #b59569; border-radius: 9px; padding: 13px;
 .settings-row:last-child { margin-bottom: 0; }
 .panel h3 { margin: 12px 0 6px; font-size: 1rem; color: var(--red); }
 .profile-email { margin-top: 6px; overflow-wrap: anywhere; }
-.google-sign-in { margin-top: 12px; }
+.auth-actions, .auth-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.auth-actions { margin-top: 12px; }
+.auth-links { justify-content: space-between; margin-top: 16px; }
+.google-button { width: 44px; padding: 0; background: #fff; border-color: #92734e; }
+.google-button svg { width: 22px; height: 22px; }
+.google-button:disabled { opacity: .55; cursor: default; }
+#google-sign-in-status { margin-top: 8px; }
 .icon-button { width: 44px; padding: 0; font-size: 1.4rem; }
 .icon-button svg {
   width: 20px;

@@ -76,7 +76,10 @@ def close_db(error):
 
 @app.context_processor
 def tin_opening():
-    return {"tin_opening": bool(g.get("user") and session.pop("opened", False))}
+    return {
+        "tin_opening": bool(g.get("user") and session.pop("opened", False)),
+        "firebase_auth_available": firebase_auth is not None,
+    }
 
 
 @app.before_request
@@ -89,7 +92,9 @@ def load_user():
         if not token or not hmac.compare_digest(token, supplied):
             abort(400, "This form expired. Reload the page and try again.")
     session.setdefault("csrf", secrets.token_hex(24))
-    if request.method == "POST" and not (firebase_auth and request.endpoint in {"login", "register", "google_login"}):
+    if request.method == "POST" and request.endpoint != "forgot_password" and not (
+        firebase_auth and request.endpoint in {"login", "register", "google_login"}
+    ):
         db().execute("BEGIN IMMEDIATE")
     g.user = one(
         """SELECT u.id,u.email,u.nickname FROM users u
@@ -282,6 +287,24 @@ def register():
 def logout():
     session.clear()
     return redirect(url_for("login"))
+
+
+@app.route("/forgot-password", methods=["GET", "POST"])
+def forgot_password():
+    if not firebase_auth:
+        abort(404)
+    if g.user:
+        return redirect(url_for("home"))
+    if request.method == "POST":
+        try:
+            firebase_auth.send_password_reset(email_address())
+        except AuthError as error:
+            if str(error) == "UNAVAILABLE":
+                flash("Password reset is temporarily unavailable. Try again.")
+                return redirect(url_for("forgot_password"))
+        flash("If your account can be reset, you’ll receive an email with a reset link.")
+        return redirect(url_for("login"))
+    return render_template("auth.html", reset_password=True)
 
 
 def personal_tin():

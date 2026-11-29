@@ -166,6 +166,22 @@ class SharingTests(unittest.TestCase):
         self.assertTrue(uid)
         self.assertEqual(name, "My Tin")
 
+        reset_client = app.test_client()
+        reset_page = reset_client.get("/forgot-password")
+        self.assertIn("Send reset link", reset_page.text)
+        self.assertNotIn('type="password"', reset_page.text)
+        self.assertEqual(reset_client.post("/forgot-password", data={"email": email}).status_code, 400)
+        self.assertEqual(self.post(reset_client, "/forgot-password", email=email).location, "/login")
+        self.assertIn("If your account can be reset", reset_client.get("/login").text)
+        with urlopen(f"http://{host}/emulator/v1/projects/demo-family-tin/oobCodes", timeout=5) as response:
+            codes = json.load(response)["oobCodes"]
+        reset_code = next(item["oobCode"] for item in codes
+                          if item["email"] == email and item["requestType"] == "PASSWORD_RESET")
+        FirebaseAuthEmulator(host).request("resetPassword", oobCode=reset_code, newPassword="new-test-password")
+        self.assertEqual(self.post(
+            reset_client, "/login", email=email, password="new-test-password",
+        ).location, "/")
+
     def test_google_sign_in_uses_verified_firebase_identity(self):
         app = self.load_app("firebase")
         client = app.test_client()
