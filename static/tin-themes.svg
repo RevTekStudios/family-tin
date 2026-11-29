@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <!-- Red-minus-green with compensation for warm yellows isolates the cranberry paint. -->
+  <filter id="blue" color-interpolation-filters="sRGB">
+    <feColorMatrix in="SourceGraphic" result="paint" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  5 -8.25 3.25 0 -.13"/>
+    <feColorMatrix in="SourceGraphic" result="color" values=".14 .28 .05 0 .03  .23 .45 .08 0 .08  .31 .61 .11 0 .15  0 0 0 1 0"/>
+    <feComposite in="color" in2="paint" operator="in"/>
+    <feComposite in2="SourceGraphic" operator="atop"/>
+  </filter>
+  <filter id="green" color-interpolation-filters="sRGB">
+    <feColorMatrix in="SourceGraphic" result="paint" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  5 -8.25 3.25 0 -.13"/>
+    <feColorMatrix in="SourceGraphic" result="color" values=".17 .35 .06 0 .05  .28 .55 .09 0 .08  .16 .31 .05 0 .04  0 0 0 1 0"/>
+    <feComposite in="color" in2="paint" operator="in"/>
+    <feComposite in2="SourceGraphic" operator="atop"/>
+  </filter>
+</svg>

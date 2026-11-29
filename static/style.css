@@ -1,10 +1,25 @@
 :root {
   color-scheme: light;
-  --red: #791f2b;
+  --accent: #791f2b;
   --cream: #fff5df;
   --ink: #352923;
   --sage: #dce3d2;
+  --secondary-border: #747c62;
   --gold: #855408;
+}
+:root[data-theme="blue"] {
+  --accent: #294e72;
+  --ink: #25364a;
+  --sage: #dce7ef;
+  --secondary-border: #677c8d;
+  --tin-filter: url(tin-themes.svg#blue);
+}
+:root[data-theme="green"] {
+  --accent: #345a38;
+  --ink: #2d3a2a;
+  --sage: #dce8d5;
+  --secondary-border: #697e61;
+  --tin-filter: url(tin-themes.svg#green);
 }
 * { box-sizing: border-box; }
 body {
@@ -43,13 +58,14 @@ body {
   display: block;
   width: 100%;
   height: auto;
+  filter: var(--tin-filter, none);
 }
 .settings-link {
   position: absolute; inset: 8% 5% auto auto;
   display: grid; place-items: center;
   min-width: 44px; min-height: 44px;
   border: 1px solid #74512d; border-radius: 50%;
-  background: var(--cream); color: var(--red);
+  background: var(--cream); color: var(--accent);
   font: 1.5rem system-ui, sans-serif;
   text-decoration: none;
 }
@@ -69,18 +85,18 @@ body {
   background: linear-gradient(135deg, #fff6e3, #f5dfbc 65%, #fff2d8);
   box-shadow: inset 0 0 18px #ab794328, 0 -4px #ead6b6, 0 -6px #826139;
 }
-h1, h2 { color: var(--red); line-height: 1.16; overflow-wrap: anywhere; }
+h1, h2 { color: var(--accent); line-height: 1.16; overflow-wrap: anywhere; }
 h1 { font-size: clamp(2rem, 7vw, 3rem); margin: .45em 0 .55em; }
 h2 { font-size: 1.3rem; margin: 0 0 .5em; }
 p { margin: .45em 0 .8em; }
-a { color: var(--red); }
+a { color: var(--accent); }
 button, .button, input, select, textarea { font: inherit; }
 button, .button {
   min-height: 44px; display: inline-flex; align-items: center; justify-content: center;
-  padding: 8px 14px; background: var(--red); color: white;
-  border: 1px solid var(--red); border-radius: 9px; cursor: pointer; text-decoration: none;
+  padding: 8px 14px; background: var(--accent); color: white;
+  border: 1px solid var(--accent); border-radius: 9px; cursor: pointer; text-decoration: none;
 }
-.secondary { background: var(--sage); color: var(--ink); border-color: #747c62; }
+.secondary { background: var(--sage); color: var(--ink); border-color: var(--secondary-border); }
 .full { display: flex; width: 100%; font-size: 1.15rem; }
 .stack { display: grid; gap: 12px; }
 label { display: grid; gap: 4px; }
@@ -90,7 +106,7 @@ input:not([type=checkbox]), textarea, select {
   background: #fffaf0; font-size: 1rem;
 }
 textarea { resize: vertical; }
-input[type=checkbox] { accent-color: var(--red); width: 1.2rem; height: 1.2rem; margin: 0 4px 0 0; }
+input[type=checkbox] { accent-color: var(--accent); width: 1.2rem; height: 1.2rem; margin: 0 4px 0 0; }
 .check { display: flex; align-items: center; min-height: 44px; }
 fieldset, .panel { border: 1px solid #b59569; border-radius: 9px; padding: 13px; margin: 0 0 13px; min-width: 0; }
 .settings-field {
@@ -111,7 +127,7 @@ fieldset, .panel { border: 1px solid #b59569; border-radius: 9px; padding: 13px;
 .settings-heading h2 { margin: 0; }
 .settings-row + .settings-row { border-top: 1px solid #b59569; padding-top: 8px; }
 .settings-row:last-child { margin-bottom: 0; }
-.panel h3 { margin: 12px 0 6px; font-size: 1rem; color: var(--red); }
+.panel h3 { margin: 12px 0 6px; font-size: 1rem; color: var(--accent); }
 .profile-email { margin-top: 6px; overflow-wrap: anywhere; }
 .auth-actions, .auth-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .auth-actions { margin-top: 12px; }
@@ -131,7 +147,7 @@ fieldset, .panel { border: 1px solid #b59569; border-radius: 9px; padding: 13px;
   stroke-linecap: round;
 }
 .tin-access, .install-guide details + details { margin-top: 8px; }
-.panel summary { cursor: pointer; color: var(--red); }
+.panel summary { cursor: pointer; color: var(--accent); }
 .panel details[open] summary, .panel[open] summary { margin-bottom: 8px; }
 .invite-link { margin-bottom: 8px; }
 .settings-dialog {
@@ -153,7 +169,7 @@ small { display: block; }
   padding: 5px 2px; background: var(--sage); color: var(--ink);
   border-radius: 12px 12px 2px 2px; text-decoration: none; font-size: clamp(.88rem, 3.5vw, 1.05rem);
 }
-.tabs [aria-current] { background: var(--red); color: white; }
+.tabs [aria-current] { background: var(--accent); color: white; }
 .recipe-list { display: grid; gap: 10px; margin-top: 12px; }
 .collection-create { background: #fff3d8; }
 .collection-create > summary { font-weight: bold; }
@@ -168,14 +184,14 @@ small { display: block; }
 .recipe-card h2 a:hover { text-decoration: underline; }
 .star { min-width: 44px; padding: 1px; border: 0; background: transparent; color: var(--gold); font-size: 1.5rem; }
 .empty { text-align: center; }
-.photo-picker { background: var(--sage); border: 1px solid #747c62; padding: 10px; border-radius: 8px; }
+.photo-picker { background: var(--sage); border: 1px solid var(--secondary-border); padding: 10px; border-radius: 8px; }
 [data-recipe-entry] [hidden] { display: none; }
 .recipe-entry-options, .recipe-step-actions, .ingredient-row-actions, .ingredient-suggestions {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
-.recipe-entry-options [aria-pressed="true"] { background: var(--red); color: white; border-color: var(--red); }
+.recipe-entry-options [aria-pressed="true"] { background: var(--accent); color: white; border-color: var(--accent); }
 .recipe-step-actions { justify-content: flex-end; }
 .guided-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .guided-ingredient-list { margin: 0; padding-inline-start: 1.5em; }
@@ -215,6 +231,7 @@ small { display: block; }
   position: absolute;
   inset: 0;
   background: url(open-tin.webp) center / contain no-repeat;
+  filter: var(--tin-filter, none);
 }
 .open-tin .lid {
   position: absolute;
@@ -271,10 +288,11 @@ small { display: block; }
   }
 
   /* Slice the photo at y=513 and y=1344. Only the interior stretches. */
-  .open-tin .lid, .open-tin::before, .open-tin .clasp {
-    grid-column: 1;
+  .open-tin .lid, .open-tin::before, .open-tin .clasp { grid-column: 1; }
+  .open-tin .lid::before, .open-tin::before, .open-tin .clasp {
     background-image: url(open-tin.webp);
     background-repeat: no-repeat;
+    filter: var(--tin-filter, none);
   }
   .open-tin .lid {
     grid-row: 1;
@@ -282,6 +300,12 @@ small { display: block; }
     inset: auto;
     height: auto;
     aspect-ratio: 1024 / 513;
+  }
+  .open-tin .lid::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
     background-size: 100% calc(100% * 1536 / 513);
     background-position: center top;
   }

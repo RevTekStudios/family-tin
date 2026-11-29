@@ -2,6 +2,10 @@ PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS users (
  id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, nickname TEXT NOT NULL, password TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS user_themes (
+ user INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ theme TEXT NOT NULL CHECK(theme IN ('cranberry','blue','green'))
+);
 CREATE TABLE IF NOT EXISTS firebase_identities (
  uid TEXT PRIMARY KEY, user INTEGER NOT NULL UNIQUE REFERENCES users(id)
 );

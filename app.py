@@ -16,6 +16,11 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from firebase_auth import AuthError, FirebaseAuth, FirebaseAuthEmulator
 
 app = Flask(__name__)
+THEMES = {
+    "cranberry": ("Cranberry", "#853d4a"),
+    "blue": ("Blue", "#315a80"),
+    "green": ("Green", "#456a42"),
+}
 data_dir = Path(os.environ.get("FAMILY_TIN_DATA", Path(__file__).parent / "instance"))
 firebase_auth = None
 auth_mode = os.environ.get("FAMILY_TIN_AUTH", "sqlite")
@@ -79,9 +84,13 @@ def close_db(error):
 
 @app.context_processor
 def template_context():
+    user = g.get("user")
+    theme = user["theme"] if user else "cranberry"
     return {
-        "tin_opening": bool(g.get("user") and session.pop("opened", False)),
+        "tin_opening": bool(user and session.pop("opened", False)),
         "firebase_auth_available": firebase_auth is not None,
+        "theme": theme,
+        "theme_color": THEMES[theme][1],
     }
 
 
@@ -100,8 +109,9 @@ def load_user():
     ):
         db().execute("BEGIN IMMEDIATE")
     g.user = one(
-        """SELECT u.id,u.email,u.nickname FROM users u
+        """SELECT u.id,u.email,u.nickname,COALESCE(p.theme,'cranberry') AS theme FROM users u
            LEFT JOIN firebase_identities f ON f.user=u.id
+           LEFT JOIN user_themes p ON p.user=u.id
            WHERE u.id=? AND (f.uid IS NOT NULL)=?""",
         session.get("user"), firebase_auth is not None,
     )
@@ -591,9 +601,25 @@ def settings():
         (g.user["email"], int(time.time())),
     ).fetchall()
     return render_template("settings.html", owned=owned, families=families, contacts=contacts,
-                           invitations=invitations,
+                           invitations=invitations, themes=THEMES,
                            pending=pending, outgoing={p["tin"]: p["nickname"] for p in outgoing},
                            invite_link=session.pop("invite_link", None))
+
+
+@app.post("/settings/appearance")
+@signed_in
+def appearance():
+    theme = request.form.get("theme")
+    if theme not in THEMES:
+        abort(400, "Choose a tin color.")
+    db().execute(
+        """INSERT INTO user_themes(user,theme) VALUES(?,?)
+           ON CONFLICT(user) DO UPDATE SET theme=excluded.theme""",
+        (g.user["id"], theme),
+    )
+    db().commit()
+    flash("Tin color saved.")
+    return redirect(url_for("settings"))
 
 
 @app.post("/settings/profile")

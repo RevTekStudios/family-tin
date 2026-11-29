@@ -31,6 +31,21 @@
   <small class="profile-email">{{ g.user.email }}</small>
 </section>
 
+<section class="panel">
+  <h2>Appearance</h2>
+  <form class="settings-field" method="post" action="{{ url_for('appearance') }}">
+    {{ csrf() }}
+    <label>Tin color
+      <select name="theme">
+        {% for option, (label, color) in themes.items() %}
+        <option value="{{ option }}"{% if theme == option %} selected{% endif %}>{{ label }}{{ ' (default)' if option == 'cranberry' else '' }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button>Save color</button>
+  </form>
+</section>
+
 {% if invite_link %}
 <details class="panel">
   <summary>Copy invitation link</summary>

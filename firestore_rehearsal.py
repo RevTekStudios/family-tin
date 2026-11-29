@@ -14,6 +14,7 @@ from google.cloud import firestore
 
 TABLE_KEYS = {
     "users": ("id",),
+    "user_themes": ("user",),
     "firebase_identities": ("uid",),
     "tins": ("id",),
     "members": ("tin", "user"),

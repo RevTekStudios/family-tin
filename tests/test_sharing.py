@@ -100,6 +100,20 @@ class SharingTests(unittest.TestCase):
         self.assertIn("opening-cover", self.owner.get("/").text)
         self.assertNotIn("opening-cover", self.owner.get("/").text)
 
+    def test_theme_is_saved_per_account(self):
+        self.assertIn('data-theme="cranberry"', self.owner.get("/").text)
+        self.assertEqual(self.post(self.owner, "/settings/appearance", theme="blue").location, "/settings")
+        self.assertIn('data-theme="blue"', self.owner.get("/").text)
+        self.assertIn('value="blue" selected', self.owner.get("/settings").text)
+        self.assertIn('data-theme="cranberry"', self.guest.get("/").text)
+        self.assertEqual(self.post(self.owner, "/settings/appearance", theme="purple").status_code, 400)
+        self.post(self.owner, "/logout")
+        self.assertIn('data-theme="cranberry"', self.owner.get("/login").text)
+        self.post(self.owner, "/login", email="owner@example.com", password="test-password")
+        self.assertIn('data-theme="blue"', self.owner.get("/").text)
+        self.assertEqual(self.post(self.owner, "/settings/appearance", theme="green").location, "/settings")
+        self.assertIn('data-theme="green"', self.owner.get("/").text)
+
     def test_collections_link_existing_recipes_and_preserve_permissions(self):
         own = self.add_recipe(self.guest, 2, "Guest Salad")
         shared = self.add_recipe(self.owner, 1, "Shared Bread")
