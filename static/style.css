@@ -46,7 +46,19 @@ body {
   box-shadow: none;
 }
 .closed .clasp { display: none; }
-.closed h1 { margin: .3em 0 .15em; }
+.auth-tin { position: relative; }
+.closed .auth-tin h1 {
+  position: absolute;
+  inset: 30% auto auto 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  padding: .12em .45em;
+  border: 3px double #a8804d;
+  border-radius: 8px;
+  background: #f6e3be;
+  font-size: clamp(1.35rem, 5.4vw, 2.5rem);
+  white-space: nowrap;
+}
 .closed .paper { width: min(calc(100% - 24px), 420px); margin: 8px auto 0; }
 .tin-cover {
   width: min(94%, 500px);
@@ -135,8 +147,8 @@ fieldset, .panel { border: 1px solid #b59569; border-radius: 9px; padding: 13px;
 .auth-actions, .auth-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .auth-actions { margin-top: 12px; }
 .auth-links { justify-content: space-between; margin-top: 16px; }
-.google-button { width: 44px; padding: 0; background: #fff; border-color: #92734e; }
-.google-button svg { width: 22px; height: 22px; }
+.google-button { gap: 6px; padding: 6px 10px; background: #fff; color: var(--ink); border-color: #92734e; }
+.google-button svg { width: 20px; height: 20px; flex: none; }
 .google-button:disabled { opacity: .55; cursor: default; }
 #google-sign-in-status { margin-top: 8px; }
 .icon-button { width: 44px; padding: 0; font-size: 1.4rem; }

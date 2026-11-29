@@ -186,7 +186,7 @@ class SharingTests(unittest.TestCase):
         app = self.load_app("firebase")
         client = app.test_client()
         response = client.get("/login")
-        self.assertIn("Continue with Google", response.text)
+        self.assertIn("Sign in with Google", response.text)
         self.assertIn("https://family-tin.firebaseapp.com", response.headers["Content-Security-Policy"])
         self.assertEqual(client.get("/api/health").json, {"status": "ok"})
         self.assertEqual(client.post("/login/google", data={"id_token": "fixture"}).status_code, 400)
