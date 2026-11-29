@@ -106,12 +106,15 @@ function renderIngredients() {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "secondary";
-      button.textContent = command;
+      button.textContent = command === "Edit" ? "✎" : "−";
       button.setAttribute("aria-label", `${command} ${entry.name}`);
+      button.title = command;
       button.addEventListener("click", action);
       actions.append(button);
     }
-    row.append(label, actions);
+    const items = document.createElement("div");
+    items.append(label, actions);
+    row.append(items);
     ingredientList.append(row);
   });
 }

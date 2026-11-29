@@ -208,9 +208,17 @@ small { display: block; }
 .guided-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .guided-ingredient-list { margin: 0; padding-inline-start: 1.5em; }
 .guided-ingredient-list li { padding-block: 6px; overflow-wrap: anywhere; }
+.guided-ingredient-list li > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.guided-ingredient-list li > div > span { min-width: 0; }
 .guided-ingredient-list li + li { border-top: 1px solid #b59569; }
-.ingredient-row-actions { margin-top: 4px; }
-.ingredient-row-actions button, .ingredient-suggestions button { padding: 5px 9px; font-size: .92rem; }
+.ingredient-row-actions { flex: none; flex-wrap: nowrap; gap: 2px; }
+.ingredient-row-actions button { min-height: 32px; width: 32px; padding: 0; font-size: 1.2rem; line-height: 1; }
+.ingredient-suggestions button { padding: 5px 9px; font-size: .92rem; }
 [data-existing-ingredients] { white-space: pre-wrap; overflow-wrap: anywhere; }
 [data-guide-directions][open] > summary { margin-bottom: 8px; }
 .original-photo { display: block; width: 100%; max-height: 65vh; object-fit: contain; margin-top: 10px; }
