@@ -35,7 +35,6 @@ class SharingTests(unittest.TestCase):
             "FAMILY_TIN_FIREBASE_API_KEY": "test-api-key",
         }):
             spec.loader.exec_module(module)
-        module.database.close()
         module.app.testing = True
         return module.app
 

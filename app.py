@@ -5,6 +5,7 @@ import os
 import secrets
 import sqlite3
 import time
+from contextlib import closing
 from functools import wraps
 from pathlib import Path
 
@@ -52,13 +53,14 @@ app.config.update(
     MAX_CONTENT_LENGTH=18 * 1024 * 1024,
     PERMANENT_SESSION_LIFETIME=30 * 24 * 3600,
 )
-with sqlite3.connect(data_dir / "family-tin.sqlite3") as database:
-    database.executescript(Path(__file__).with_name("schema.sql").read_text())
+database_path = data_dir / "family-tin.sqlite3"
+with closing(sqlite3.connect(database_path)) as database:
+    database.executescript(Path(__file__).with_name("schema.sql").read_text(encoding="utf-8"))
 
 
 def db():
     if "db" not in g:
-        g.db = sqlite3.connect(data_dir / "family-tin.sqlite3")
+        g.db = sqlite3.connect(database_path)
         g.db.row_factory = sqlite3.Row
         g.db.execute("PRAGMA foreign_keys = ON")
     return g.db
@@ -76,7 +78,7 @@ def close_db(error):
 
 
 @app.context_processor
-def tin_opening():
+def template_context():
     return {
         "tin_opening": bool(g.get("user") and session.pop("opened", False)),
         "firebase_auth_available": firebase_auth is not None,

@@ -35,8 +35,10 @@
     {% for message in get_flashed_messages() %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
     {% block body %}{% endblock %}
   </div>
-  {% if open_tin %}</div>{% endif %}
+  {% if open_tin %}
+  </div>
   <div class="clasp" aria-hidden="true"></div>
+  {% endif %}
   {% if tin_opening %}{{ tin_cover('opening-cover') }}{% endif %}
 </main>
 </body>

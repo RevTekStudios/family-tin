@@ -1,6 +1,5 @@
 :root {
   color-scheme: light;
-  --cranberry: #853d4a;
   --red: #791f2b;
   --cream: #fff5df;
   --ink: #352923;
@@ -21,31 +20,7 @@ body {
 .tin {
   width: min(100%, 600px);
   margin: auto;
-  padding: 0 9px;
-  border: 2px solid #8b6033;
-  border-radius: 26px;
-  overflow: hidden;
-  box-shadow: 0 12px 32px #45260950, inset 0 0 12px #45260980;
-  background-color: #ebc9aa;
-  background-image: repeating-linear-gradient(90deg, #901f34a8 0 21px, transparent 21px 42px),
-    repeating-linear-gradient(0deg, #901f34b0 0 21px, transparent 21px 42px);
 }
-.lid {
-  position: relative;
-  aspect-ratio: 1024 / 440;
-  margin-inline: -9px;
-  background: url(lid.webp) center/cover no-repeat;
-  transform-origin: center bottom;
-}
-.tin.closed {
-  padding: 0;
-  overflow: visible;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-}
-.closed .clasp { display: none; }
 .auth-tin { position: relative; }
 .closed .auth-tin h1 {
   position: absolute;
@@ -59,7 +34,7 @@ body {
   font-size: clamp(1.35rem, 5.4vw, 2.5rem);
   white-space: nowrap;
 }
-.closed .paper { width: min(calc(100% - 24px), 420px); margin: 8px auto 0; }
+.tin:not(.open-tin) .paper { width: min(calc(100% - 24px), 420px); margin: 8px auto 0; }
 .tin-cover {
   width: min(94%, 500px);
   margin-inline: auto;
@@ -94,15 +69,9 @@ body {
   background: linear-gradient(135deg, #fff6e3, #f5dfbc 65%, #fff2d8);
   box-shadow: inset 0 0 18px #ab794328, 0 -4px #ead6b6, 0 -6px #826139;
 }
-.clasp {
-  height: clamp(45px, 13vw, 90px);
-  margin: 0 -9px;
-  background: url(clasp.webp) center/cover no-repeat;
-}
 h1, h2 { color: var(--red); line-height: 1.16; overflow-wrap: anywhere; }
 h1 { font-size: clamp(2rem, 7vw, 3rem); margin: .45em 0 .55em; }
 h2 { font-size: 1.3rem; margin: 0 0 .5em; }
-.closed h1, .center { text-align: center; }
 p { margin: .45em 0 .8em; }
 a { color: var(--red); }
 button, .button, input, select, textarea { font: inherit; }
@@ -223,7 +192,6 @@ small { display: block; }
 .ingredient-row-actions button { min-height: 32px; width: 32px; padding: 0; font-size: 1.2rem; line-height: 1; }
 .ingredient-suggestions button { padding: 5px 9px; font-size: .92rem; }
 [data-existing-ingredients] { white-space: pre-wrap; overflow-wrap: anywhere; }
-[data-guide-directions][open] > summary { margin-bottom: 8px; }
 .original-photo { display: block; width: 100%; max-height: 65vh; object-fit: contain; margin-top: 10px; }
 .recipe-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .credit { font-style: italic; }
@@ -236,23 +204,11 @@ small { display: block; }
 @media screen and (prefers-reduced-motion: no-preference) {
   .recipe-tab-entering [data-recipe-tab-content] { animation: fade-in 180ms ease-out both; }
 }
-@media print {
-  body, .tin, .paper { padding: 0; width: 100%; background: white; color: black; border: 0; box-shadow: none; }
-  .actions, .back, .clasp, .notice { display: none; }
-  .original-photo { break-inside: avoid; }
-}
 
 /* Keep the entire photographic tin visible while the card content scrolls. */
 .open-tin {
   position: relative;
-  width: min(100%, 600px);
   aspect-ratio: 2 / 3;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  overflow: visible;
-  background: none;
-  box-shadow: none;
 }
 .open-tin::before {
   content: "";
@@ -264,8 +220,6 @@ small { display: block; }
   position: absolute;
   inset: 0 0 auto;
   height: 28%;
-  margin: 0;
-  background: none;
 }
 .open-tin .clasp { display: none; }
 .tin-well {
@@ -314,7 +268,6 @@ small { display: block; }
     grid-template-rows: auto minmax(0, 1fr) auto;
     min-height: calc(100vh - 2 * var(--page-gutter));
     min-height: calc(100dvh - 2 * var(--page-gutter));
-    background: none;
   }
 
   /* Slice the photo at y=513 and y=1344. Only the interior stretches. */
@@ -348,16 +301,16 @@ small { display: block; }
   .open-tin .clasp {
     grid-row: 3;
     display: block;
-    height: auto;
-    margin: 0;
     aspect-ratio: 1024 / 192;
     background-size: 100% 800%;
     background-position: center bottom;
   }
 }
 @media print {
-  .open-tin { aspect-ratio: auto; background: none; }
-  .open-tin .lid, .open-tin::before, .tin-cover { display: none; }
+  body, .tin, .paper { padding: 0; width: 100%; background: white; color: black; border: 0; box-shadow: none; }
+  .open-tin { aspect-ratio: auto; }
+  .actions, .back, .clasp, .notice, .open-tin .lid, .open-tin::before, .tin-cover { display: none; }
   .tin-well { position: static; overflow: visible; }
-  .open-tin .paper { padding: 0; }
+  .open-tin .paper, .tin:not(.open-tin) .paper { padding: 0; width: 100%; margin: 0; }
+  .original-photo { break-inside: avoid; }
 }
