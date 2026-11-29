@@ -168,11 +168,11 @@ fieldset, .panel { border: 1px solid #b59569; border-radius: 9px; padding: 13px;
 legend { padding: 0 5px; }
 small { display: block; }
 .recipe-filters { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px; align-items: center; }
-.tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; margin: 13px 0 9px; }
+.tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; margin: 13px 0 9px; }
 .tabs a {
   min-height: 44px; display: grid; place-items: center; text-align: center;
   padding: 5px 2px; background: var(--sage); color: var(--ink);
-  border-radius: 12px 12px 2px 2px; text-decoration: none; font-size: clamp(.88rem, 3.5vw, 1.05rem);
+  border-radius: 12px 12px 2px 2px; text-decoration: none; font-size: clamp(.75rem, 3vw, 1.05rem);
 }
 .tabs [aria-current] { background: var(--accent); color: white; }
 .recipe-list { display: grid; gap: 10px; margin-top: 12px; }

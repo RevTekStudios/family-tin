@@ -386,6 +386,10 @@ def home():
            OR id IN(SELECT tin FROM shares WHERE user=?) ORDER BY kind DESC, id""",
         (user, user, user),
     ).fetchall()
+    family_tins = [tin for tin in tins if tin["kind"] == "family"]
+    if tab == "family":
+        return render_template("home.html", tab=tab, family_tins=family_tins,
+                               has_invites=has_pending_invites())
     recipes = visible_recipes(user)
     if source is not None:
         recipes = [r for r in recipes if r["tin"] == source]
@@ -395,7 +399,6 @@ def home():
     family_tin = selected if selected and selected["kind"] == "family" else None
     return render_template("home.html", recipes=recipes, tins=tins, query=query, tab=tab,
                            has_invites=has_pending_invites(), source=source, family_tin=family_tin,
-                           family_tins=[tin for tin in tins if tin["kind"] == "family"],
                            invite_link=session.pop("invite_link", None) if family_tin else None)
 
 

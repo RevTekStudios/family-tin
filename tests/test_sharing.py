@@ -215,15 +215,16 @@ class SharingTests(unittest.TestCase):
 
     def test_family_members_can_invite_and_new_users_can_join(self):
         home = self.owner.get("/").text
-        self.assertIn("<summary>Family Tins</summary>", home)
-        self.assertIn("+ New Family Tin", home)
+        self.assertLess(home.index(">Family Tins</a>"), home.index(">Collections</a>"))
+        self.assertNotIn("+ New Family Tin", home)
+        self.assertIn("+ New Family Tin", self.owner.get("/?tab=family").text)
         self.assertEqual(self.post(
             self.owner, "/settings/family", name="Sunday Tin", return_to_tin="1",
         ).location, "/?source=4")
         endpoint = "/settings/tin/4/invite"
         self.assertEqual(self.post(self.other, endpoint, email="new@example.com").status_code, 403)
         self.invite_guest(4)
-        self.assertIn('aria-label="Open Sunday Tin"', self.guest.get("/").text)
+        self.assertIn('aria-label="Open Sunday Tin"', self.guest.get("/?tab=family").text)
         self.assertEqual(self.post(
             self.guest, "/settings/tin/1/invite", email="new@example.com",
         ).status_code, 403)
