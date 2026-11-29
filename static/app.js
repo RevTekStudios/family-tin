@@ -12,16 +12,6 @@ const recipeTabs = document.querySelector('[data-recipe-tabs]');
 const recipeTabContent = document.querySelector('[data-recipe-tab-content]');
 if (recipeTabs && recipeTabContent?.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
   const transitionKey = 'family-tin-tab-transition';
-  try {
-    const destination = sessionStorage.getItem(transitionKey);
-    sessionStorage.removeItem(transitionKey);
-    if (destination === location.href) {
-      recipeTabContent.animate([{ opacity: .2 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
-    }
-  } catch {
-    // Tab links still work when browser storage is unavailable.
-  }
-
   let leaving = false;
   let outgoing;
   window.addEventListener('pageshow', event => {

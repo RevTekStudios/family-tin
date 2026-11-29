@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% from 'forms.html' import csrf %}
+{% block before_styles %}<script src="{{ url_for('static', filename='tab-entry.js') }}"></script>{% endblock %}
 {% block body %}
 <h1 class="visually-hidden">The Family Tin</h1>
 {% if tab != 'collections' %}

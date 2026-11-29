@@ -233,6 +233,9 @@ small { display: block; }
 .notice { padding: 8px 12px; background: var(--sage); border-radius: 6px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media screen and (prefers-reduced-motion: no-preference) {
+  .recipe-tab-entering [data-recipe-tab-content] { animation: fade-in 180ms ease-out both; }
+}
 @media print {
   body, .tin, .paper { padding: 0; width: 100%; background: white; color: black; border: 0; box-shadow: none; }
   .actions, .back, .clasp, .notice { display: none; }
