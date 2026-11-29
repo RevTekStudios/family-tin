@@ -74,3 +74,5 @@ The Dockerfile runs Flask through Gunicorn and serves a health check at `/api/he
 Use a separately named staging service with a maximum of one instance. The container uses disposable SQLite data for profiles, tins, and recipes. Those records can disappear when the instance is replaced. Firebase test accounts persist until removed from Firebase Authentication. Use synthetic data until the Firestore backend is connected.
 
 The Cloud Run upload and Docker build use file allowlists that exclude the local `instance` folder, virtual environment, and test logs.
+
+For phone sign-in, enable the **Phone** provider in Firebase Authentication and allow the countries you plan to test in the SMS region policy. Sign in to Family Tin with a verified email or Google account first, then choose **Settings → Link a phone number**. After linking, **Sign in with phone** opens the same Family Tin profile.

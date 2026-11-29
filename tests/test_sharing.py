@@ -343,6 +343,31 @@ class SharingTests(unittest.TestCase):
         with closing(sqlite3.connect(self.database_path)) as connection:
             self.assertEqual(connection.execute("SELECT uid FROM firebase_identities").fetchall(), [("firebase-uid",)])
 
+    def test_phone_login_reuses_existing_firebase_profile(self):
+        app = self.load_app("firebase")
+        client = app.test_client()
+        login = client.get("/login")
+        self.assertIn("Sign in with phone", login.text)
+        self.assertIn("https://www.recaptcha.net", login.headers["Content-Security-Policy"])
+        account = {
+            "localId": "verified-uid", "email": "baker@example.com", "emailVerified": True,
+            "displayName": "Baker", "providerUserInfo": [{"providerId": "google.com"}],
+        }
+        with patch("firebase_auth.FirebaseAuth.lookup", return_value=account):
+            self.assertEqual(self.post(client, "/login/google", id_token="fixture").location, "/")
+            self.assertIn('data-uid="verified-uid"', client.get("/settings").text)
+            recipe = self.add_recipe(client, 1, "Favorite Cake")
+            self.post(client, "/logout")
+            client.get("/login")
+            self.assertEqual(self.post(client, "/login/phone", id_token="fixture").location, "/login")
+            account["phoneNumber"] = "+15555550123"
+            self.assertEqual(self.post(client, "/login/phone", id_token="fixture").location, "/")
+            self.assertIn("Favorite Cake", client.get(recipe).text)
+            self.post(client, "/logout")
+            client.get("/login")
+            account["localId"] = "unlinked-uid"
+            self.assertEqual(self.post(client, "/login/phone", id_token="fixture").location, "/login")
+
     @unittest.skipUnless(os.environ.get("FIRESTORE_EMULATOR_HOST"), "Firestore emulator is not running")
     def test_firestore_round_trip_for_sharing_workflows(self):
         from firestore_rehearsal import TABLE_KEYS, copy_fixture, document_key

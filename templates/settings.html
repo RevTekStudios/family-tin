@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% from 'forms.html' import csrf, action, invite_access, invite_dialog, invite_link_panel, new_family_tin_dialog %}
+{% from 'phone_auth.html' import phone_auth with context %}
 {% block title %}Settings · The Family Tin{% endblock %}
 {% block body %}
 <a class="back" href="{{ url_for('home') }}">← Recipes</a>
@@ -29,6 +30,7 @@
     </button>
   </form>
   <small class="profile-email">{{ g.user.email }}</small>
+  {% if config.GOOGLE_SIGN_IN %}{{ phone_auth(true) }}{% endif %}
 </section>
 
 <section class="panel">

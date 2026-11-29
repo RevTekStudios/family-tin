@@ -105,11 +105,11 @@ def load_user():
             abort(400, "This form expired. Reload the page and try again.")
     session.setdefault("csrf", secrets.token_hex(24))
     if request.method == "POST" and request.endpoint != "forgot_password" and not (
-        firebase_auth and request.endpoint in {"login", "register", "google_login"}
+        firebase_auth and request.endpoint in {"login", "register", "google_login", "phone_login"}
     ):
         db().execute("BEGIN IMMEDIATE")
     g.user = one(
-        """SELECT u.id,u.email,u.nickname,COALESCE(p.theme,'cranberry') AS theme FROM users u
+        """SELECT u.id,u.email,u.nickname,f.uid AS firebase_uid,COALESCE(p.theme,'cranberry') AS theme FROM users u
            LEFT JOIN firebase_identities f ON f.user=u.id
            LEFT JOIN user_themes p ON p.user=u.id
            WHERE u.id=? AND (f.uid IS NOT NULL)=?""",
@@ -123,10 +123,12 @@ def protect_responses(response):
         response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
     policy = "default-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
-    if app.config.get("GOOGLE_SIGN_IN") and request.endpoint in {"login", "register"}:
-        policy += ("; script-src 'self' https://www.gstatic.com https://apis.google.com"
-                   "; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com"
-                   "; frame-src https://family-tin.firebaseapp.com")
+    if app.config.get("GOOGLE_SIGN_IN") and request.endpoint in {"login", "register", "settings"}:
+        recaptcha = " https://www.google.com https://www.recaptcha.net" if request.endpoint != "register" else ""
+        enterprise = " https://recaptchaenterprise.googleapis.com" if recaptcha else ""
+        policy += (f"; script-src 'self' https://www.gstatic.com https://apis.google.com{recaptcha}"
+                   f"; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com{recaptcha}{enterprise}"
+                   f"; frame-src https://family-tin.firebaseapp.com{recaptcha}")
         response.headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
     response.headers["Content-Security-Policy"] = policy
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -270,6 +272,32 @@ def login():
                 return start_session(user["id"], "remember" in request.form)
             flash("Check your email and password.")
     return render_template("auth.html", register=False)
+
+
+@app.post("/login/phone")
+def phone_login():
+    if not app.config.get("GOOGLE_SIGN_IN"):
+        abort(404)
+    if g.user:
+        return redirect(url_for("home"))
+    token = value("id_token", 8192)
+    if not token:
+        return redirect(url_for("login"))
+    try:
+        account = firebase_auth.lookup(token)
+    except AuthError:
+        flash("Phone sign-in could not be completed. Try again.")
+        return redirect(url_for("login"))
+    user = None
+    if account.get("phoneNumber") and account.get("emailVerified") and not account.get("disabled"):
+        user = one(
+            """SELECT u.id FROM users u JOIN firebase_identities f ON f.user=u.id
+               WHERE f.uid=? AND u.email=?""", account["localId"], account.get("email"),
+        )
+    if not user:
+        flash("Sign in with email or Google first, then link your phone in Settings.")
+        return redirect(url_for("login"))
+    return start_session(user["id"])
 
 
 @app.route("/register", methods=["GET", "POST"])

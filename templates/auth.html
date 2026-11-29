@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% from 'forms.html' import csrf, tin_cover %}
+{% from 'phone_auth.html' import phone_auth with context %}
 {% block title %}{{ 'Reset password' if reset_password else 'Create account' if register else 'Sign in' }} · The Family Tin{% endblock %}
 {% block tin_class %}closed{% endblock %}
 {% block lid %}
@@ -39,6 +40,7 @@
 {% endif %}
 </div>
 {% if config.GOOGLE_SIGN_IN and not reset_password %}<small id="google-sign-in-status" role="status" hidden></small>{% endif %}
+{% if config.GOOGLE_SIGN_IN and not register and not reset_password %}{{ phone_auth() }}{% endif %}
 <nav class="auth-links" aria-label="Account options">
   {% if register or reset_password %}
   <a href="{{ url_for('login') }}">Back to sign in</a>

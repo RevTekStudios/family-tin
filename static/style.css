@@ -135,6 +135,8 @@ fieldset, .panel { border: 1px solid #b59569; border-radius: 9px; padding: 13px;
 .auth-actions, .auth-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .auth-actions { margin-top: 12px; }
 .auth-links { justify-content: space-between; margin-top: 16px; }
+[data-phone-auth] { margin-top: 12px; }
+[data-phone-auth] [hidden] { display: none; }
 .google-button { gap: 6px; padding: 6px 10px; background: #fff; color: var(--ink); border-color: #92734e; }
 .google-button svg { width: 20px; height: 20px; flex: none; }
 .google-button:disabled { opacity: .55; cursor: default; }

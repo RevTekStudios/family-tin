@@ -1,0 +1,32 @@
+{% from 'forms.html' import csrf %}
+{% macro phone_auth(link=false) %}
+<details class="panel" data-phone-auth data-config="{{ config.GOOGLE_SIGN_IN | tojson | forceescape }}"
+         {% if link %}data-uid="{{ g.user.firebase_uid }}" data-email="{{ g.user.email }}"{% endif %}>
+  <summary>{{ 'Link a phone number' if link else 'Sign in with phone' }}</summary>
+  {% if link %}
+  <form class="stack" data-phone-reauth>
+    <p>Confirm your account before linking a phone number.</p>
+    <label>Account password <input type="password" autocomplete="current-password" required></label>
+    <div class="auth-actions">
+      <button disabled>Confirm password</button>
+      <button type="button" class="secondary" data-phone-google disabled>Confirm with Google</button>
+    </div>
+  </form>
+  {% else %}
+  <p>Use a phone number you’ve linked in Settings.</p>
+  {% endif %}
+  <form class="stack" data-phone-send{% if link %} hidden{% endif %}>
+    <label>Phone number <input type="tel" autocomplete="tel" maxlength="24" placeholder="+1 555 010 1234" required></label>
+    <div data-phone-recaptcha></div>
+    <button disabled>Text me a code</button>
+  </form>
+  <form class="stack" data-phone-verify method="post" action="{{ url_for('phone_login') }}" hidden>
+    {{ csrf() }}
+    <input type="hidden" name="id_token">
+    <label>Verification code <input inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
+    <button>{{ 'Link number' if link else 'Sign in' }}</button>
+  </form>
+  <p role="status" data-phone-status></p>
+</details>
+<script type="module" src="{{ url_for('static', filename='phone-auth.js') }}"></script>
+{% endmacro %}
