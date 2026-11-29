@@ -125,6 +125,9 @@ fieldset, .panel { border: 1px solid #b59569; border-radius: 9px; padding: 13px;
 }
 .settings-row > button, .settings-row > form { flex-shrink: 0; }
 .settings-heading h2 { margin: 0; }
+.family-tin-heading h2 { margin: 0; min-width: 0; }
+.family-tin-heading { margin-block: 12px; }
+[data-share-invite][hidden] { display: none; }
 .settings-row + .settings-row { border-top: 1px solid #b59569; padding-top: 8px; }
 .settings-row:last-child { margin-bottom: 0; }
 .panel h3 { margin: 12px 0 6px; font-size: 1rem; color: var(--accent); }

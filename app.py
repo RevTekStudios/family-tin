@@ -298,7 +298,10 @@ def register():
 @app.post("/logout")
 @signed_in
 def logout():
+    pending = session.get("invite") if request.form.get("continue_invite") == "1" else None
     session.clear()
+    if pending:
+        session["invite"] = pending
     return redirect(url_for("login"))
 
 
@@ -388,8 +391,11 @@ def home():
         recipes = [r for r in recipes if r["tin"] == source]
     recipes = [r for r in recipes if (tab != "favorites" or r["favorite"])
                and query.casefold() in " ".join(r[k] for k in ("name", "origin", "ingredients", "collection")).casefold()]
+    selected = next((tin for tin in tins if tin["id"] == source), None)
+    family_tin = selected if selected and selected["kind"] == "family" else None
     return render_template("home.html", recipes=recipes, tins=tins, query=query, tab=tab,
-                           has_invites=has_pending_invites(), source=source)
+                           has_invites=has_pending_invites(), source=source, family_tin=family_tin,
+                           invite_link=session.pop("invite_link", None) if family_tin else None)
 
 
 @app.post("/collections/new")
@@ -503,7 +509,8 @@ def new_recipe():
     saved_ingredients = db().execute(
         "SELECT name FROM saved_ingredients WHERE user=? ORDER BY name COLLATE NOCASE", (user,),
     ).fetchall()
-    return render_template("recipe_form.html", recipe=None, tins=tins,
+    selected_tin = request.args.get("tin", type=int)
+    return render_template("recipe_form.html", recipe=None, tins=tins, selected_tin=selected_tin,
                            saved_ingredients=[row["name"] for row in saved_ingredients])
 
 
@@ -595,9 +602,14 @@ def settings():
            JOIN users u ON u.id=p.recipient WHERE t.owner=?""", (user,),
     ).fetchall()
     invitations = db().execute(
-        """SELECT MAX(i.token) AS token, t.name, t.kind, u.nickname
-           FROM invites i JOIN tins t ON t.id=i.tin JOIN users u ON u.id=t.owner
-           WHERE i.email=? AND i.expires>=? GROUP BY t.id ORDER BY MAX(i.expires) DESC""",
+        """WITH ranked AS (
+             SELECT i.token,i.tin,ROW_NUMBER() OVER(PARTITION BY i.tin ORDER BY i.expires DESC,i.token) AS rank
+             FROM invites i WHERE i.email=? AND i.expires>=?
+           )
+           SELECT i.token,t.name,t.kind,u.nickname
+           FROM ranked i JOIN tins t ON t.id=i.tin
+           LEFT JOIN invite_senders s ON s.token=i.token
+           JOIN users u ON u.id=COALESCE(s.user,t.owner) WHERE i.rank=1 ORDER BY t.name""",
         (g.user["email"], int(time.time())),
     ).fetchall()
     return render_template("settings.html", owned=owned, families=families, contacts=contacts,
@@ -657,16 +669,23 @@ def owned_tin(tin_id):
 @app.post("/settings/tin/<int:tin_id>/invite")
 @signed_in
 def create_invite(tin_id):
-    owned_tin(tin_id)
+    tin = tin_access(tin_id)
+    user = g.user["id"]
+    if not tin or not (tin["owner"] == user or tin["kind"] == "family" and tin["member"] is not None):
+        abort(403)
     email = email_address()
     if email == g.user["email"]:
         abort(400, "Enter the recipient’s email address.")
     token = secrets.token_urlsafe(32)
     digest = hashlib.sha256(token.encode()).hexdigest()
     db().execute("INSERT INTO invites VALUES(?,?,?,?)", (digest, tin_id, email, int(time.time()) + 7 * 86400))
+    db().execute("INSERT INTO invite_senders(token,user) VALUES(?,?)", (digest, user))
     db().commit()
-    session["invite_link"] = url_for("invite", token=token, _external=True)
-    flash("Invitation sent in Family Tin.")
+    session["invite_link"] = url_for("invite", token=token, _external=True,
+                                    _scheme="https" if app.config["SESSION_COOKIE_SECURE"] else None)
+    flash("Invitation ready.")
+    if tin["kind"] == "family" and request.form.get("return_to_tin") == "1":
+        return redirect(url_for("home", source=tin_id))
     return redirect(url_for("settings"))
 
 
@@ -713,15 +732,18 @@ def invite(token):
     digest = hashlib.sha256(token.encode()).hexdigest()
     invitation = one(
         """SELECT i.*,t.name,t.kind,u.nickname FROM invites i JOIN tins t ON t.id=i.tin
-           JOIN users u ON u.id=t.owner WHERE i.token=? AND i.expires>=?""", digest, int(time.time()),
+           LEFT JOIN invite_senders s ON s.token=i.token
+           JOIN users u ON u.id=COALESCE(s.user,t.owner) WHERE i.token=? AND i.expires>=?""", digest, int(time.time()),
     )
     if not invitation:
         abort(404, "This invitation has expired or already been used.")
-    if not g.user:
-        session["invite"] = token
-        return redirect(url_for("login"))
     if request.method == "POST":
+        if not g.user:
+            session["invite"] = token
+            return redirect(url_for("login"))
         return accept_invitation(invitation)
+    if not g.user or g.user["email"] != invitation["email"]:
+        session["invite"] = token
     return render_template("invite.html", invitation=invitation)
 
 
@@ -732,7 +754,8 @@ def remove_access(tin_id, user_id):
     table = "members" if tin["kind"] == "family" else "shares"
     db().execute(f"DELETE FROM {table} WHERE tin=? AND user=?", (tin_id, user_id))
     db().execute(
-        "DELETE FROM invites WHERE tin=? AND email=(SELECT email FROM users WHERE id=?)", (tin_id, user_id),
+        """DELETE FROM invites WHERE tin=? AND (email=(SELECT email FROM users WHERE id=?)
+           OR token IN(SELECT token FROM invite_senders WHERE user=?))""", (tin_id, user_id, user_id),
     )
     db().execute("DELETE FROM transfers WHERE tin=? AND recipient=?", (tin_id, user_id))
     db().commit()
@@ -746,6 +769,8 @@ def leave(tin_id):
     if not tin or tin["kind"] != "family" or tin["owner"] == g.user["id"]:
         abort(403, "Transfer ownership before leaving.")
     db().execute("DELETE FROM members WHERE tin=? AND user=?", (tin_id, g.user["id"]))
+    db().execute("DELETE FROM invites WHERE tin=? AND token IN(SELECT token FROM invite_senders WHERE user=?)",
+                 (tin_id, g.user["id"]))
     db().execute("DELETE FROM transfers WHERE tin=? AND recipient=?", (tin_id, g.user["id"]))
     db().commit()
     return redirect(url_for("settings"))

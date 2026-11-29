@@ -1,12 +1,23 @@
 {% extends 'base.html' %}
-{% from 'forms.html' import action %}
+{% from 'forms.html' import action, csrf, invite_access %}
+{% block title %}Invitation · The Family Tin{% endblock %}
 {% block body %}
-<h1>{{ invitation.name }}</h1>
-<p>{{ invitation.nickname }} invited you to {{ 'join this Family Tin' if invitation.kind == 'family' else 'browse their shared recipes' }}.</p>
-{% if invitation.email == g.user.email %}
-{{ action(url_for('invite', token=request.view_args.token), 'Accept invitation', '') }}
+<h1>{{ 'Join' if invitation.kind == 'family' else 'Open' }} {{ invitation.name }}</h1>
+<p>Invited by {{ invitation.nickname }}. {{ invite_access(invitation.kind) }}</p>
+{% if not g.user %}
+<p>Use the email address that received the invitation.</p>
+<div class="actions">
+  <a class="button" href="{{ url_for('register') }}">Create an account</a>
+  <a class="button secondary" href="{{ url_for('login') }}">Sign in</a>
+</div>
+{% elif invitation.email == g.user.email %}
+{{ action(url_for('invite', token=request.view_args.token), 'Join tin' if invitation.kind == 'family' else 'Accept invitation', '') }}
 {% else %}
-<p>This invitation was sent to {{ invitation.email }}. Sign in with that email to accept it.</p>
-{{ action(url_for('logout'), 'Sign out') }}
+<p>Switch to the account with the invited email address.</p>
+<form method="post" action="{{ url_for('logout') }}">
+  {{ csrf() }}
+  <input type="hidden" name="continue_invite" value="1">
+  <button>Switch account</button>
+</form>
 {% endif %}
 {% endblock %}

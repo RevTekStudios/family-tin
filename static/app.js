@@ -88,7 +88,8 @@ document.querySelectorAll('[data-open-dialog]').forEach(button => {
     const form = dialog.querySelector('form');
     if (button.dataset.inviteAction) {
       form.action = button.dataset.inviteAction;
-      dialog.querySelector('h2').textContent = `Share ${button.dataset.tinName}`;
+      dialog.querySelector('h2').textContent = button.dataset.inviteTitle;
+      dialog.querySelector('[data-invite-access]').textContent = button.dataset.inviteAccess;
     }
     form.reset();
     dialog.showModal();
@@ -130,3 +131,17 @@ document.querySelector('[data-copy]')?.addEventListener('click', async () => {
     status.textContent = 'Copy the selected link.';
   }
 });
+
+const shareInvite = document.querySelector('[data-share-invite]');
+if (shareInvite && typeof navigator.share === 'function') {
+  shareInvite.hidden = false;
+  shareInvite.addEventListener('click', async () => {
+    try {
+      await navigator.share({ title: 'Family Tin invitation', url: document.querySelector('.invite-link').value });
+    } catch (error) {
+      if (error.name !== 'AbortError') {
+        document.querySelector('#copy-status').textContent = 'Use Copy invite link to share the invitation.';
+      }
+    }
+  });
+}

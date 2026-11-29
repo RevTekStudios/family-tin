@@ -19,7 +19,7 @@ Open http://127.0.0.1:5000 and choose **Create an account**. These commands use 
 1. Create an account and add a recipe. New recipes are shareable with people who already have access to the tin. To make a recipe visible just to you, check **Shush**.
 2. Open **Settings → Tins**, choose the Share button for your personal tin, and enter the second account's email. In a separate browser profile or private window, sign in or create an account with that email.
 3. Look for a dot on the Settings gear. Open **Settings → Invitations** and accept. Browse the first account's shared recipes, then open one and try **Save a copy** or **Print recipe**. Editing the copy leaves the original intact.
-4. In the first account, create a Family Tin under Settings. Invite the second account. Add a recipe there as the second account. Confirm that the founder can read it but cannot edit it.
+4. In the first account, create a Family Tin under Settings and open it from the tin selector. Choose **Invite family**, enter the second account’s email, and share the link or have them accept in Settings. As the second account, confirm you can add a recipe and invite another member. The founder can read the contribution, and its author can edit it.
 5. Offer ownership in Settings and accept it from the second account. The first account can now leave. Previously contributed files stay with the family tin.
 
 ## Local testing scope

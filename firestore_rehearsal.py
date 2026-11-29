@@ -20,6 +20,7 @@ TABLE_KEYS = {
     "members": ("tin", "user"),
     "shares": ("tin", "user"),
     "invites": ("token",),
+    "invite_senders": ("token",),
     "transfers": ("tin",),
     "recipes": ("id",),
     "photos": ("id",),

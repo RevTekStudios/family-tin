@@ -23,7 +23,7 @@
   <label class="check"><input name="remove_photo" type="checkbox" value="{{ photo.id }}">
     Remove <a href="{{ url_for('photo', photo_id=photo.id) }}">photo {{ loop.index }}</a></label>
   {% endfor %}
-  {% if not recipe %}<label>Save to <select name="tin" required>{% for tin in tins %}<option value="{{ tin.id }}">{{ tin.name }}</option>{% endfor %}</select></label>{% endif %}
+  {% if not recipe %}<label>Save to <select name="tin" required>{% for tin in tins %}<option value="{{ tin.id }}"{% if tin.id == selected_tin %} selected{% endif %}>{{ tin.name }}</option>{% endfor %}</select></label>{% endif %}
   </div>
   <div class="stack" data-recipe-section="identity">
   <label>Recipe name <input name="name" maxlength="140" value="{{ recipe.name if recipe else '' }}" required></label>

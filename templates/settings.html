@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from 'forms.html' import csrf, action %}
+{% from 'forms.html' import csrf, action, invite_access, invite_dialog, invite_link_panel %}
 {% block title %}Settings · The Family Tin{% endblock %}
 {% block body %}
 <a class="back" href="{{ url_for('home') }}">← Recipes</a>
@@ -11,9 +11,9 @@
   {% for invitation in invitations %}
   <div class="settings-row">
     <div><strong>{{ invitation.name if invitation.kind == 'family' else invitation.nickname ~ '’s Tin' }}</strong>
-      <small>{{ invitation.nickname }} invited you to {{ 'join this tin' if invitation.kind == 'family' else 'browse shared recipes' }}.</small>
+      <small>Invited by {{ invitation.nickname }}. {{ invite_access(invitation.kind) }}</small>
     </div>
-    {{ action(url_for('accept_inbox_invite', digest=invitation.token), 'Accept') }}
+    {{ action(url_for('accept_inbox_invite', digest=invitation.token), 'Join tin' if invitation.kind == 'family' else 'Accept') }}
   </div>
   {% endfor %}
 </section>
@@ -46,16 +46,7 @@
   </form>
 </section>
 
-{% if invite_link %}
-<details class="panel">
-  <summary>Copy invitation link</summary>
-  <label>One-time link for the invited email. It expires in 7 days.
-    <input class="invite-link" value="{{ invite_link }}" readonly>
-  </label>
-  <button class="secondary" type="button" data-copy>Copy link</button>
-  <div role="status" id="copy-status"></div>
-</details>
-{% endif %}
+{{ invite_link_panel(invite_link) }}
 
 <section class="panel">
   <div class="settings-row settings-heading">
@@ -65,7 +56,8 @@
   {% for tin in owned if tin.kind == 'personal' %}
   <div class="settings-row">
     <button type="button" class="secondary" data-open-dialog="share-tin"
-      data-invite-action="{{ url_for('create_invite', tin_id=tin.id) }}" data-tin-name="{{ tin.name }}">Share {{ tin.name }}</button>
+      data-invite-action="{{ url_for('create_invite', tin_id=tin.id) }}"
+      data-invite-title="Share {{ tin.name }}" data-invite-access="{{ invite_access('personal') }}">Share {{ tin.name }}</button>
   </div>
   {% if contacts[tin.id] %}
   <details class="tin-access">
@@ -79,18 +71,15 @@
   {% endfor %}
 
   {% set other_tins = owned | selectattr('kind', 'equalto', 'family') | list %}
-  {% if other_tins %}
-  <h3>Share other tins</h3>
+  {% if other_tins or families %}<h3>Family Tins</h3>{% endif %}
   {% for tin in other_tins %}
   <div class="settings-row">
     <strong>{{ tin.name }}</strong>
-    <button type="button" class="secondary" data-open-dialog="share-tin"
-      data-invite-action="{{ url_for('create_invite', tin_id=tin.id) }}" data-tin-name="{{ tin.name }}"
-      aria-label="Share {{ tin.name }}">Share</button>
+    <a class="button secondary" href="{{ url_for('home', source=tin.id) }}" aria-label="Open {{ tin.name }}">Open tin</a>
   </div>
   {% if contacts[tin.id] %}
   <details class="tin-access"{% if tin.id in outgoing %} open{% endif %}>
-    <summary>Manage {{ tin.name }}</summary>
+    <summary>Manage access to {{ tin.name }}</summary>
     {% for person in contacts[tin.id] %}
     <div class="person"><span>{{ person.nickname }}<small>{{ person.email }}</small></span>
       {{ action(url_for('remove_access', tin_id=tin.id, user_id=person.id), 'Remove access') }}</div>
@@ -106,8 +95,6 @@
   </details>
   {% endif %}
   {% endfor %}
-  {% endif %}
-
   {% for item in pending %}
   <div class="settings-row">
     <div><strong>{{ item.name }}</strong><small>You’ve been offered ownership.</small></div>
@@ -115,27 +102,19 @@
   </div>
   {% endfor %}
   {% for tin in families %}
+  <div class="settings-row">
+    <strong>{{ tin.name }}</strong>
+    <a class="button secondary" href="{{ url_for('home', source=tin.id) }}" aria-label="Open {{ tin.name }}">Open tin</a>
+  </div>
   <details class="tin-access">
-    <summary>{{ tin.name }}</summary>
+    <summary>Membership options</summary>
     <p>Your contributions stay in this tin if you leave.</p>
     {{ action(url_for('leave', tin_id=tin.id), 'Leave Family Tin') }}
   </details>
   {% endfor %}
 </section>
 
-<dialog class="settings-dialog" id="share-tin" aria-labelledby="share-tin-title">
-  <div class="settings-row settings-heading">
-    <h2 id="share-tin-title">Share Tin</h2>
-    <button type="button" class="secondary icon-button" data-close-dialog aria-label="Close" title="Close">×</button>
-  </div>
-  <form class="settings-field" method="post">
-    {{ csrf() }}
-    <label>Email address <input name="email" type="email" required maxlength="254" autofocus></label>
-    <button class="icon-button" aria-label="Send invitation" title="Send invitation">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4 20-7ZM11 13 22 2"/></svg>
-    </button>
-  </form>
-</dialog>
+{{ invite_dialog() }}
 
 <dialog class="settings-dialog" id="new-tin" aria-labelledby="new-tin-title">
   <div class="settings-row settings-heading">

@@ -213,6 +213,47 @@ class SharingTests(unittest.TestCase):
         self.assertIn("Sunday Soup", self.guest.get(owner_recipe).text)
         self.assertIn("Sunday Bread", self.guest.get(guest_recipe).text)
 
+    def test_family_members_can_invite_and_new_users_can_join(self):
+        self.post(self.owner, "/settings/family", name="Sunday Tin")
+        endpoint = "/settings/tin/4/invite"
+        self.assertEqual(self.post(self.other, endpoint, email="new@example.com").status_code, 403)
+        self.invite_guest(4)
+        self.assertEqual(self.post(
+            self.guest, "/settings/tin/1/invite", email="new@example.com",
+        ).status_code, 403)
+        family = self.guest.get("/?source=4").text
+        self.assertIn("Invite family", family)
+        self.assertIn('href="/recipe/new?tin=4"', family)
+        self.assertIn('<option value="4" selected>', self.guest.get("/recipe/new?tin=4").text)
+
+        self.assertEqual(self.post(
+            self.guest, endpoint, email="new@example.com", return_to_tin="1",
+        ).location, "/?source=4")
+        confirmation = self.guest.get("/?source=4").text
+        self.assertIn("Copy invite link", confirmation)
+        link = re.search(r'class="invite-link" value="http://localhost(/invite/[^"]+)"', confirmation)[1]
+        new = self.app.test_client()
+        preview = new.get(link)
+        self.assertEqual(preview.status_code, 200)
+        self.assertIn("Join Sunday Tin", preview.text)
+        self.assertIn("Invited by guest", preview.text)
+        self.assertIn("Create an account", preview.text)
+        self.assertNotIn("new@example.com", preview.text)
+        registered = self.post(new, "/register", nickname="New Baker",
+                               email="new@example.com", password="test-password")
+        self.assertEqual(registered.location, link)
+        self.assertEqual(self.post(new, link).location, "/?source=4")
+        self.assertIn("Invite family", new.get("/?source=4").text)
+        contribution = self.add_recipe(new, 4, "Family Brownies")
+        self.assertIn("Family Brownies", self.owner.get(contribution).text)
+        self.assertEqual(self.owner.get(f"{contribution}/edit").status_code, 403)
+
+        self.assertEqual(self.post(self.guest, endpoint, email="other@example.com").location, "/settings")
+        self.assertIn("Invited by guest", self.other.get("/settings").text)
+        self.assertEqual(self.post(self.owner, "/settings/tin/4/remove/2").location, "/settings")
+        self.assertFalse(self.other.get("/settings/invitations/status").json["pending"])
+        self.assertEqual(self.post(self.guest, endpoint, email="another@example.com").status_code, 403)
+
     @unittest.skipUnless(os.environ.get("FIREBASE_AUTH_EMULATOR_HOST"), "Firebase Auth emulator is not running")
     def test_firebase_registration_requires_verified_email(self):
         app = self.load_app("firebase-emulator")

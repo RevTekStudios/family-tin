@@ -2,6 +2,37 @@
 {% macro action(path, label, style='secondary') %}
 <form method="post" action="{{ path }}">{{ csrf() }}<button class="{{ style }}">{{ label }}</button></form>
 {% endmacro %}
+{% macro invite_access(kind) -%}
+  {{ 'Members can browse recipes, add their own, and invite family.' if kind == 'family' else 'Guests can browse shared recipes and save copies.' }}
+{%- endmacro %}
+{% macro invite_dialog(return_to_tin=false) %}
+<dialog class="settings-dialog" id="share-tin" aria-labelledby="share-tin-title">
+  <div class="settings-row settings-heading">
+    <h2 id="share-tin-title">Invite family</h2>
+    <button type="button" class="secondary icon-button" data-close-dialog aria-label="Close">×</button>
+  </div>
+  <p data-invite-access></p>
+  <form class="settings-field" method="post">
+    {{ csrf() }}
+    {% if return_to_tin %}<input type="hidden" name="return_to_tin" value="1">{% endif %}
+    <label>Email address <input name="email" type="email" required maxlength="254" autofocus></label>
+    <button>Create invite</button>
+  </form>
+</dialog>
+{% endmacro %}
+{% macro invite_link_panel(invite_link) %}
+{% if invite_link %}
+<section class="panel">
+  <h2>Invite link</h2>
+  <label>Share this link so your family member can sign in or create an account. It expires in 7 days.
+    <input class="invite-link" value="{{ invite_link }}" readonly>
+  </label>
+  <button class="secondary" type="button" data-copy>Copy invite link</button>
+  <button class="secondary" type="button" data-share-invite hidden>Share link</button>
+  <div role="status" id="copy-status"></div>
+</section>
+{% endif %}
+{% endmacro %}
 {% macro tin_cover(extra_class='') %}
 <div class="tin-cover {{ extra_class }}" aria-hidden="true">
   <img class="tin-cover-lid" src="{{ url_for('static', filename='closed-tin.webp') }}" width="1100" height="550" alt="">
