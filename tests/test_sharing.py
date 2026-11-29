@@ -101,6 +101,32 @@ class SharingTests(unittest.TestCase):
         self.assertIn("opening-cover", self.owner.get("/").text)
         self.assertNotIn("opening-cover", self.owner.get("/").text)
 
+    def test_guided_recipe_saves_custom_ingredients_for_its_author(self):
+        form = self.owner.get("/recipe/new")
+        self.assertIn("Guided entry", form.text)
+        self.assertIn("Manual entry", form.text)
+        with self.owner.get("/static/ingredients.json") as response:
+            catalog = response.json
+        self.assertIn("All-purpose flour", catalog)
+        self.assertIn("Ground beef", catalog)
+        self.assertEqual(len(catalog), len({item.casefold() for item in catalog}))
+
+        recipe = self.add_recipe(
+            self.owner, 1, "Family Muffins", origin="Grandma",
+            ingredients="4 cups All-purpose flour\n1 tsp House Spice / Blend",
+            directions="Bake in the oven at 325°F for 45 minutes or until golden brown.",
+            remembered_ingredients=json.dumps(["House Spice / Blend", "HOUSE SPICE / BLEND"]),
+        )
+        displayed = self.owner.get(recipe).text
+        self.assertIn("4 cups All-purpose flour", displayed)
+        self.assertIn("House Spice / Blend", displayed)
+        self.assertIn("until golden brown", displayed)
+        self.assertEqual(self.owner.get("/recipe/new").text.count("House Spice / Blend"), 1)
+        self.assertNotIn("House Spice / Blend", self.guest.get("/recipe/new").text)
+        rejected = self.post(self.owner, "/recipe/new", tin=1, name="Invalid Draft", remembered_ingredients='[""]')
+        self.assertEqual(rejected.status_code, 400)
+        self.assertNotIn("Invalid Draft", self.owner.get("/").text)
+
     def test_copy_can_be_edited_without_changing_original(self):
         original = self.add_recipe(self.owner, 1, "Original Bread")
         self.invite_guest(1)
@@ -217,11 +243,12 @@ class SharingTests(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("FIRESTORE_EMULATOR_HOST"), "Firestore emulator is not running")
     def test_firestore_round_trip_for_sharing_workflows(self):
-        from firestore_rehearsal import TABLE_KEYS, copy_fixture
+        from firestore_rehearsal import TABLE_KEYS, copy_fixture, document_key
 
         self.test_personal_sharing_keeps_shush_recipes_private()
         self.test_copy_can_be_edited_without_changing_original()
         self.test_family_recipes_stay_after_ownership_transfer_and_departure()
+        self.test_guided_recipe_saves_custom_ingredients_for_its_author()
         data = b"\x89PNG\r\n\x1a\n" + bytes(1024 * 1024)
         recipe = self.add_recipe(self.guest, 4, "Recipe with photo")
         recipe_id = int(recipe.rsplit("/", 1)[1])
@@ -248,7 +275,7 @@ class SharingTests(unittest.TestCase):
                     self.assertEqual(counts[table], len(rows))
                     documents = {snapshot.id: snapshot for snapshot in snapshots}
                     for row in rows:
-                        key = "-".join(str(row[column]) for column in keys)
+                        key = document_key(row, keys)
                         snapshot = documents[key]
                         record = snapshot.to_dict()
                         if table == "photos":

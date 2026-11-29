@@ -5,6 +5,7 @@ import re
 import sqlite3
 from contextlib import closing
 from pathlib import Path
+from urllib.parse import quote
 from uuid import uuid4
 
 from google.auth.credentials import AnonymousCredentials
@@ -22,8 +23,13 @@ TABLE_KEYS = {
     "recipes": ("id",),
     "photos": ("id",),
     "favorites": ("user", "recipe"),
+    "saved_ingredients": ("user", "key"),
 }
 PHOTO_CHUNK_SIZE = 512 * 1024
+
+
+def document_key(record, columns):
+    return "-".join(quote(str(record[column]), safe="") for column in columns)
 
 
 def emulator_client():
@@ -49,7 +55,7 @@ def copy_fixture(source):
             counts[table] = 0
             for row in connection.execute(f"SELECT * FROM {table}"):
                 record = dict(row)
-                key = "-".join(str(record[column]) for column in keys)
+                key = document_key(record, keys)
                 doc = run.collection(table).document(key)
                 if table == "photos":
                     data = record.pop("data")

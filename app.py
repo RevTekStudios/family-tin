@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import json
 import os
 import secrets
 import sqlite3
@@ -395,6 +396,28 @@ def photo_uploads(recipe_id):
         db().execute("INSERT INTO photos(recipe,mime,data) VALUES(?,?,?)", (recipe_id, mime, data))
 
 
+def remember_ingredients(user):
+    raw = value("remembered_ingredients", 20000)
+    if not raw:
+        return
+    try:
+        names = json.loads(raw)
+    except (ValueError, RecursionError):
+        abort(400, "Check the ingredients you want to remember.")
+    if not isinstance(names, list) or len(names) > 100:
+        abort(400, "Remember up to 100 ingredients per recipe.")
+    entries = {}
+    for name in names:
+        if not isinstance(name, str) or len(name) > 120 or not name.strip() or not name.isprintable():
+            abort(400, "Check the ingredients you want to remember.")
+        name = " ".join(name.split())
+        entries.setdefault(name.casefold(), name)
+    db().executemany(
+        "INSERT OR IGNORE INTO saved_ingredients(user,key,name) VALUES(?,?,?)",
+        ((user, key, name) for key, name in entries.items()),
+    )
+
+
 @app.route("/recipe/new", methods=["GET", "POST"])
 @signed_in
 def new_recipe():
@@ -413,9 +436,14 @@ def new_recipe():
                VALUES(?,?,?,?,?,?,?,?,?)""", (tin_id, user, *fields),
         ).lastrowid
         photo_uploads(recipe_id)
+        remember_ingredients(user)
         db().commit()
         return redirect(url_for("recipe_page", recipe_id=recipe_id))
-    return render_template("recipe_form.html", recipe=None, tins=tins)
+    saved_ingredients = db().execute(
+        "SELECT name FROM saved_ingredients WHERE user=? ORDER BY name COLLATE NOCASE", (user,),
+    ).fetchall()
+    return render_template("recipe_form.html", recipe=None, tins=tins,
+                           saved_ingredients=[row["name"] for row in saved_ingredients])
 
 
 @app.route("/recipe/<int:recipe_id>/edit", methods=["GET", "POST"])

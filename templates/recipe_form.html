@@ -4,8 +4,17 @@
 {% block body %}
 <a class="back" href="{{ url_for('recipe_page', recipe_id=recipe.id) if recipe else url_for('home') }}">← {{ 'Recipe' if recipe else 'Recipes' }}</a>
 <h1>{{ 'Edit' if recipe else 'Add' }} Recipe</h1>
-<form method="post" enctype="multipart/form-data" class="stack">
+<form method="post" enctype="multipart/form-data" class="stack"{% if not recipe %} data-recipe-entry data-ingredient-catalog="{{ url_for('static', filename='ingredients.json') }}" data-saved-ingredients="{{ saved_ingredients | tojson | forceescape }}"{% endif %}>
   {{ csrf() }}
+  {% if not recipe %}
+  <div class="recipe-entry-options" role="group" aria-label="Recipe entry method" hidden>
+    <button type="button" class="secondary" data-entry="manual" aria-pressed="true">Manual entry</button>
+    <button type="button" class="secondary" data-entry="guided" aria-pressed="false">Guided entry</button>
+  </div>
+  <h2 data-guide-heading tabindex="-1" hidden></h2>
+  <input type="hidden" name="remembered_ingredients">
+  {% endif %}
+  <div class="stack" data-recipe-section="attachments">
   <label class="photo-picker">{{ 'Add photos' if recipe else 'Start with a photo' }}
     <input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple>
     <small>Attach the front and back of the original card, then type the recipe below.</small>
@@ -15,16 +24,69 @@
     Remove <a href="{{ url_for('photo', photo_id=photo.id) }}">photo {{ loop.index }}</a></label>
   {% endfor %}
   {% if not recipe %}<label>Save to <select name="tin" required>{% for tin in tins %}<option value="{{ tin.id }}">{{ tin.name }}</option>{% endfor %}</select></label>{% endif %}
+  </div>
+  <div class="stack" data-recipe-section="identity">
   <label>Recipe name <input name="name" maxlength="140" value="{{ recipe.name if recipe else '' }}" required></label>
   <label>Recipe from <input name="origin" maxlength="120" value="{{ recipe.origin if recipe else '' }}" placeholder="e.g. Grandma Betty"></label>
-  <label>Ingredients <textarea name="ingredients" rows="4" maxlength="20000">{{ recipe.ingredients if recipe else '' }}</textarea></label>
-  <label>Directions <textarea name="directions" rows="5" maxlength="30000">{{ recipe.directions if recipe else '' }}</textarea></label>
+  </div>
+  <label data-recipe-section="ingredients">Ingredients <textarea name="ingredients" rows="4" maxlength="20000">{{ recipe.ingredients if recipe else '' }}</textarea></label>
+  {% if not recipe %}
+  <div class="stack" data-guide-ingredients hidden>
+    <p data-existing-ingredients hidden></p>
+    <ol class="guided-ingredient-list" aria-label="Ingredients added" hidden></ol>
+    <fieldset class="stack">
+      <legend>Add an ingredient</legend>
+      <div class="guided-fields">
+        <label>Amount <input data-ingredient-amount inputmode="text" placeholder="e.g. 4 or ½" maxlength="32"></label>
+        <label>Unit <select data-ingredient-unit>
+          <option value="">None</option>
+          {% for unit in ['tsp', 'tbsp', 'cup', 'cups', 'fl oz', 'pint', 'pints', 'qt', 'gal', 'mL', 'L', 'g', 'kg', 'oz', 'lb', 'pinch', 'dash', 'clove', 'cloves', 'can', 'cans', 'package', 'slice', 'slices', 'bunch', 'stick', 'sticks', 'to taste'] %}
+          <option value="{{ unit }}">{{ unit }}</option>
+          {% endfor %}
+        </select></label>
+      </div>
+      <label>Ingredient <input data-ingredient-name maxlength="120" autocomplete="off" placeholder="e.g. flour"></label>
+      <div class="ingredient-suggestions" role="group" aria-label="Matching ingredients" hidden></div>
+      <label class="check" data-remember-ingredient hidden><input type="checkbox"> Remember this ingredient for next time</label>
+      <button type="button" class="secondary" data-add-ingredient>Add ingredient</button>
+      <small role="status" data-ingredient-status></small>
+    </fieldset>
+  </div>
+  <details class="panel" data-guide-directions hidden>
+    <summary>Draft a direction from a cooking method</summary>
+    <div class="stack">
+      <label>Method <select data-cook-method>
+        <option value="">Choose a method</option>
+        {% for method in ['Bake', 'Roast', 'Broil', 'Air fry', 'Cook', 'Simmer', 'Boil', 'Grill', 'Sauté', 'Fry', 'Steam', 'Chill', 'Rest', 'Cool'] %}
+        <option>{{ method }}</option>
+        {% endfor %}
+      </select></label>
+      <div class="guided-fields">
+        <label>Temperature <input data-cook-temperature inputmode="decimal" maxlength="8" placeholder="Optional"></label>
+        <label>Scale <select data-cook-scale><option>°F</option><option>°C</option></select></label>
+        <label>Time <input data-cook-time maxlength="20" placeholder="e.g. 45 or 10–12"></label>
+        <label>Duration unit <select data-cook-duration><option>minutes</option><option>hours</option><option>seconds</option></select></label>
+      </div>
+      <label>Until (optional) <input data-cook-until maxlength="120" placeholder="e.g. golden brown"></label>
+      <button type="button" class="secondary" data-draft-direction>Add to directions</button>
+      <small role="status" data-direction-status></small>
+    </div>
+  </details>
+  {% endif %}
+  <label data-recipe-section="directions">Directions <textarea name="directions" rows="5" maxlength="30000">{{ recipe.directions if recipe else '' }}</textarea></label>
+  <div class="stack" data-recipe-section="details">
   <label>Family notes (optional) <textarea name="notes" rows="3" maxlength="10000">{{ recipe.notes if recipe else '' }}</textarea></label>
   <label>Collection (optional) <input name="collection" maxlength="80" value="{{ recipe.collection if recipe else '' }}" placeholder="e.g. Thanksgiving"></label>
   <fieldset><legend>Sharing</legend>
     <label class="check"><input name="shush" type="checkbox" {% if recipe and recipe.shush %}checked{% endif %}> Shush · Only me</label>
     <small>Leave unchecked to share with people who have access to the tin. Shush hides the recipe and its photos, but people keep copies they already saved or printed.</small>
   </fieldset>
-  <button>Save Recipe</button>
+  </div>
+  {% if not recipe %}<div class="recipe-step-actions" data-guide-nav hidden>
+    <button type="button" class="secondary" data-guide-back>Back</button>
+    <button type="button" data-guide-next>Next</button>
+  </div>{% endif %}
+  <button data-recipe-save>Save Recipe</button>
 </form>
+{% if not recipe %}<script src="{{ url_for('static', filename='recipe-entry.js') }}" defer></script>{% endif %}
 {% endblock %}
