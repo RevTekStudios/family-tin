@@ -395,6 +395,7 @@ def home():
     family_tin = selected if selected and selected["kind"] == "family" else None
     return render_template("home.html", recipes=recipes, tins=tins, query=query, tab=tab,
                            has_invites=has_pending_invites(), source=source, family_tin=family_tin,
+                           family_tins=[tin for tin in tins if tin["kind"] == "family"],
                            invite_link=session.pop("invite_link", None) if family_tin else None)
 
 
@@ -654,8 +655,12 @@ def create_family():
     name = value("name", 80)
     if not name:
         abort(400, "Enter a name for the Family Tin.")
-    db().execute("INSERT INTO tins(owner,name,kind) VALUES(?,?,'family')", (g.user["id"], name))
+    tin_id = db().execute(
+        "INSERT INTO tins(owner,name,kind) VALUES(?,?,'family')", (g.user["id"], name),
+    ).lastrowid
     db().commit()
+    if request.form.get("return_to_tin") == "1":
+        return redirect(url_for("home", source=tin_id))
     return redirect(url_for("settings"))
 
 

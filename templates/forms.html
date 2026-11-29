@@ -33,6 +33,20 @@
 </section>
 {% endif %}
 {% endmacro %}
+{% macro new_family_tin_dialog(return_to_tin=false) %}
+<dialog class="settings-dialog" id="new-tin" aria-labelledby="new-tin-title">
+  <div class="settings-row settings-heading">
+    <h2 id="new-tin-title">New Family Tin</h2>
+    <button type="button" class="secondary icon-button" data-close-dialog aria-label="Close">×</button>
+  </div>
+  <form class="settings-field" method="post" action="{{ url_for('create_family') }}">
+    {{ csrf() }}
+    {% if return_to_tin %}<input type="hidden" name="return_to_tin" value="1">{% endif %}
+    <label>Tin name <input name="name" required maxlength="80" autofocus></label>
+    <button>Create</button>
+  </form>
+</dialog>
+{% endmacro %}
 {% macro tin_cover(extra_class='') %}
 <div class="tin-cover {{ extra_class }}" aria-hidden="true">
   <img class="tin-cover-lid" src="{{ url_for('static', filename='closed-tin.webp') }}" width="1100" height="550" alt="">

@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from 'forms.html' import csrf, action, invite_access, invite_dialog, invite_link_panel %}
+{% from 'forms.html' import csrf, action, invite_access, invite_dialog, invite_link_panel, new_family_tin_dialog %}
 {% block title %}Settings · The Family Tin{% endblock %}
 {% block body %}
 <a class="back" href="{{ url_for('home') }}">← Recipes</a>
@@ -51,7 +51,7 @@
 <section class="panel">
   <div class="settings-row settings-heading">
     <h2>Tins</h2>
-    <button type="button" data-open-dialog="new-tin">+ New Tin</button>
+    <button type="button" data-open-dialog="new-tin" aria-haspopup="dialog">+ New Family Tin</button>
   </div>
   {% for tin in owned if tin.kind == 'personal' %}
   <div class="settings-row">
@@ -116,17 +116,7 @@
 
 {{ invite_dialog() }}
 
-<dialog class="settings-dialog" id="new-tin" aria-labelledby="new-tin-title">
-  <div class="settings-row settings-heading">
-    <h2 id="new-tin-title">New Tin</h2>
-    <button type="button" class="secondary icon-button" data-close-dialog aria-label="Close" title="Close">×</button>
-  </div>
-  <form class="settings-field" method="post" action="{{ url_for('create_family') }}">
-    {{ csrf() }}
-    <label>Tin name <input name="name" required maxlength="80" autofocus></label>
-    <button>Create</button>
-  </form>
-</dialog>
+{{ new_family_tin_dialog() }}
 
 <section class="panel install-guide">
   <h2>Install Family Tin</h2>
