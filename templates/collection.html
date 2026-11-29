@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% from 'forms.html' import csrf %}
+{% block title %}{{ collection.name }} · The Family Tin{% endblock %}
+{% block body %}
+<a class="back" href="{{ url_for('home', tab='collections') }}">← Collections</a>
+<h1>{{ collection.name }}</h1>
+{% if choices %}
+<details class="panel collection-create">
+  <summary>+ Add Existing Recipe</summary>
+  <form class="settings-field" method="post">
+    {{ csrf() }}
+    <label>Choose a recipe <select name="recipe" required>
+      <option value="">Select a recipe</option>
+      {% for recipe in choices %}
+      <option value="{{ recipe.id }}">{{ recipe.name }} · {{ recipe.tin_name }}</option>
+      {% endfor %}
+    </select></label>
+    <button>Add</button>
+  </form>
+</details>
+{% endif %}
+<div class="recipe-list">
+{% for recipe in recipes %}
+  <article class="recipe-card">
+    <div><h2><a href="{{ url_for('recipe_page', recipe_id=recipe.id) }}">{{ recipe.name }}</a></h2>
+    <small>{{ recipe.tin_name }}</small></div>
+  </article>
+{% else %}
+  <p class="empty">{{ 'Add a saved or shared recipe to get started.' if choices else 'Recipes you save or receive access to can be added here.' }}</p>
+{% endfor %}
+</div>
+{% endblock %}

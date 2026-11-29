@@ -76,7 +76,6 @@
   <label data-recipe-section="directions">Directions <textarea name="directions" rows="5" maxlength="30000">{{ recipe.directions if recipe else '' }}</textarea></label>
   <div class="stack" data-recipe-section="details">
   <label>Family notes (optional) <textarea name="notes" rows="3" maxlength="10000">{{ recipe.notes if recipe else '' }}</textarea></label>
-  <label>Collection (optional) <input name="collection" maxlength="80" value="{{ recipe.collection if recipe else '' }}" placeholder="e.g. Thanksgiving"></label>
   <fieldset><legend>Sharing</legend>
     <label class="check"><input name="shush" type="checkbox" {% if recipe and recipe.shush %}checked{% endif %}> Shush · Only me</label>
     <small>Leave unchecked to share with people who have access to the tin. Shush hides the recipe and its photos, but people keep copies they already saved or printed.</small>

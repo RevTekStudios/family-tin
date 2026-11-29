@@ -101,6 +101,47 @@ class SharingTests(unittest.TestCase):
         self.assertIn("opening-cover", self.owner.get("/").text)
         self.assertNotIn("opening-cover", self.owner.get("/").text)
 
+    def test_collections_link_existing_recipes_and_preserve_permissions(self):
+        own = self.add_recipe(self.guest, 2, "Guest Salad")
+        shared = self.add_recipe(self.owner, 1, "Shared Bread")
+        private = self.add_recipe(self.owner, 1, "Private Pie", shush="on")
+        self.assertEqual(self.post(self.guest, "/settings/profile", nickname="Betty").location, "/settings")
+        self.assertIn("Betty&#39;s Tin", self.guest.get("/recipe/new").text)
+        self.invite_guest(1)
+        tab = self.guest.get("/?tab=collections").text
+        self.assertIn("New Collection", tab)
+        self.assertNotIn("Add Recipe", tab)
+        created = self.post(self.guest, "/collections/new", name="Sunday Dinner")
+        collection = created.location
+        self.assertRegex(collection, r"^/collections/\d+$")
+        self.assertEqual(self.post(self.guest, "/collections/new", name="sunday dinner").location, collection)
+        contents = self.guest.get(collection).text
+        self.assertIn("Add Existing Recipe", contents)
+        self.assertIn("Guest Salad", contents)
+        self.assertIn("Shared Bread", contents)
+        self.assertNotIn("Private Pie", contents)
+        self.assertEqual(self.other.get(collection).status_code, 404)
+        self.assertEqual(self.post(self.other, collection, recipe=1).status_code, 404)
+        self.assertEqual(self.post(self.guest, collection, recipe=private.rsplit("/", 1)[1]).status_code, 404)
+        for path in (own, shared, shared):
+            self.assertEqual(self.post(self.guest, collection, recipe=path.rsplit("/", 1)[1]).location, collection)
+        self.assertEqual(self.guest.get(collection).text.count(f'href="{shared}"'), 1)
+        self.assertEqual(self.post(self.owner, f"{shared}/edit", name="Shared Bread", shush="on").location, shared)
+        self.assertNotIn("Shared Bread", self.guest.get(collection).text)
+
+    def test_existing_personal_tins_and_collection_labels_are_upgraded(self):
+        recipe = self.add_recipe(self.owner, 1, "Holiday Pie")
+        with closing(sqlite3.connect(self.database_path)) as connection, connection:
+            connection.execute("UPDATE tins SET name='My Tin' WHERE id=1")
+            connection.execute("UPDATE recipes SET collection='Holidays' WHERE id=1")
+            for _ in range(2):
+                connection.executescript((ROOT / "schema.sql").read_text())
+            self.assertEqual(connection.execute("SELECT name FROM tins WHERE id=1").fetchone()[0], "owner's Tin")
+            collection = connection.execute("SELECT id FROM collections WHERE owner=1").fetchone()[0]
+        self.assertIn(f'href="{recipe}"', self.owner.get(f"/collections/{collection}").text)
+        self.assertEqual(self.owner.get("/?tab=collections&collection=Holidays").location,
+                         f"/collections/{collection}")
+
     def test_guided_recipe_saves_custom_ingredients_for_its_author(self):
         form = self.owner.get("/recipe/new")
         self.assertIn("Guided entry", form.text)
@@ -190,7 +231,7 @@ class SharingTests(unittest.TestCase):
             ).fetchone()
         self.assertEqual(password, "")
         self.assertTrue(uid)
-        self.assertEqual(name, "My Tin")
+        self.assertEqual(name, "Cookie Baker's Tin")
 
         reset_client = app.test_client()
         reset_page = reset_client.get("/forgot-password")

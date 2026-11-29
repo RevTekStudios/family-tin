@@ -50,11 +50,11 @@
   {% for tin in owned if tin.kind == 'personal' %}
   <div class="settings-row">
     <button type="button" class="secondary" data-open-dialog="share-tin"
-      data-invite-action="{{ url_for('create_invite', tin_id=tin.id) }}" data-tin-name="My Tin">Share My Tin</button>
+      data-invite-action="{{ url_for('create_invite', tin_id=tin.id) }}" data-tin-name="{{ tin.name }}">Share {{ tin.name }}</button>
   </div>
   {% if contacts[tin.id] %}
   <details class="tin-access">
-    <summary>Manage My Tin access</summary>
+    <summary>Manage access to {{ tin.name }}</summary>
     {% for person in contacts[tin.id] %}
     <div class="person"><span>{{ person.nickname }}<small>{{ person.email }}</small></span>
       {{ action(url_for('remove_access', tin_id=tin.id, user_id=person.id), 'Remove access') }}</div>

@@ -2,25 +2,39 @@
 {% from 'forms.html' import csrf %}
 {% block body %}
 <h1 class="visually-hidden">The Family Tin</h1>
+{% if tab != 'collections' %}
 <form class="stack" method="get" action="{{ url_for('home') }}">
   <input type="hidden" name="tab" value="{{ tab }}">
   <div class="search"><input type="search" aria-label="Search recipes" name="q" value="{{ query }}" placeholder="Search recipes"><button class="secondary">Search</button></div>
   <label class="visually-hidden" for="source">Show recipes from</label>
   <select id="source" name="source" data-submit>
     <option value="">All tins</option>
-    {% for tin in tins %}<option value="{{ tin.id }}" {% if source == tin.id %}selected{% endif %}>{{ 'My Tin' if tin.kind == 'personal' and tin.owner == g.user.id else tin.name if tin.kind == 'family' else 'Shared by ' ~ tin.owner_nickname }}</option>{% endfor %}
+    {% for tin in tins %}<option value="{{ tin.id }}" {% if source == tin.id %}selected{% endif %}>{{ tin.name }}</option>{% endfor %}
   </select>
-  {% if tab == 'collections' %}
-  <label>Collection <select name="collection" data-submit><option value="">All collections</option>
-  {% for item in collections %}<option {% if collection == item %}selected{% endif %}>{{ item }}</option>{% endfor %}
-  </select></label>
-  {% endif %}
 </form>
+{% endif %}
 <nav class="tabs" aria-label="Recipes">
   {% for key,label in [('all','All Recipes'),('favorites','Favorites'),('collections','Collections')] %}
-  <a href="{{ url_for('home', tab=key, q=query, source=source) }}" {% if tab==key %}aria-current="page"{% endif %}>{{ label }}</a>
+  <a href="{{ url_for('home', tab=key, q=query|default(none), source=source|default(none)) }}" {% if tab==key %}aria-current="page"{% endif %}>{{ label }}</a>
   {% endfor %}
 </nav>
+{% if tab == 'collections' %}
+<details class="panel collection-create">
+  <summary>+ New Collection</summary>
+  <form class="settings-field" method="post" action="{{ url_for('new_collection') }}">
+    {{ csrf() }}
+    <label>Collection name <input name="name" required maxlength="80"></label>
+    <button>Create</button>
+  </form>
+</details>
+<div class="recipe-list">
+{% for collection in collections %}
+  <article class="recipe-card"><h2><a href="{{ url_for('collection_page', collection_id=collection.id) }}">{{ collection.name }}</a></h2></article>
+{% else %}
+  <p class="empty">Create a collection to group recipes from your tins and shared tins.</p>
+{% endfor %}
+</div>
+{% else %}
 <a class="button full" href="{{ url_for('new_recipe') }}">＋ Add Recipe</a>
 <div class="recipe-list">
 {% for recipe in recipes %}
@@ -33,7 +47,8 @@
     </form>
   </article>
 {% else %}
-  <p class="empty">{{ 'No recipes match this view.' if query or tab=='favorites' or collection else 'Your recipe cards will appear here.' }}</p>
+  <p class="empty">{{ 'No recipes match this view.' if query or tab=='favorites' else 'Your recipe cards will appear here.' }}</p>
 {% endfor %}
 </div>
+{% endif %}
 {% endblock %}

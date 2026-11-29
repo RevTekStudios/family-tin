@@ -10,6 +10,8 @@ CREATE TABLE IF NOT EXISTS tins (
  kind TEXT NOT NULL CHECK(kind IN ('personal','family'))
 );
 CREATE UNIQUE INDEX IF NOT EXISTS one_personal ON tins(owner) WHERE kind='personal';
+UPDATE tins SET name=(SELECT nickname FROM users WHERE id=tins.owner) || '''s Tin'
+WHERE kind='personal' AND name='My Tin';
 CREATE TABLE IF NOT EXISTS members (
  tin INTEGER REFERENCES tins(id), user INTEGER REFERENCES users(id), PRIMARY KEY(tin,user)
 );
@@ -39,3 +41,17 @@ CREATE TABLE IF NOT EXISTS saved_ingredients (
  user INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  key TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY(user,key)
 );
+CREATE TABLE IF NOT EXISTS collections (
+ id INTEGER PRIMARY KEY, owner INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ name TEXT NOT NULL COLLATE NOCASE, UNIQUE(owner,name)
+);
+CREATE TABLE IF NOT EXISTS collection_recipes (
+ collection INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+ recipe INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+ PRIMARY KEY(collection,recipe)
+);
+INSERT OR IGNORE INTO collections(owner,name)
+ SELECT DISTINCT author,trim(collection) FROM recipes WHERE trim(collection)<>'';
+INSERT OR IGNORE INTO collection_recipes(collection,recipe)
+ SELECT c.id,r.id FROM recipes r JOIN collections c ON c.owner=r.author AND c.name=trim(r.collection)
+ WHERE trim(r.collection)<>'';

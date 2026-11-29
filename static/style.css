@@ -186,6 +186,9 @@ small { display: block; }
 }
 .tabs [aria-current] { background: var(--red); color: white; }
 .recipe-list { display: grid; gap: 10px; margin-top: 12px; }
+.collection-create { background: #fff3d8; }
+.collection-create > summary { font-weight: bold; }
+.collection-create .settings-field > label { min-width: 0; }
 .recipe-card {
   display: flex; justify-content: space-between; align-items: flex-start; gap: 6px;
   padding: 12px; border: 1px solid #b59569; border-radius: 10px;

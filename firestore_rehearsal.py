@@ -24,6 +24,8 @@ TABLE_KEYS = {
     "photos": ("id",),
     "favorites": ("user", "recipe"),
     "saved_ingredients": ("user", "key"),
+    "collections": ("id",),
+    "collection_recipes": ("collection", "recipe"),
 }
 PHOTO_CHUNK_SIZE = 512 * 1024
 

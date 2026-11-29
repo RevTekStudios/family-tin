@@ -178,7 +178,7 @@ def create_profile(email, nickname, password):
     user_id = db().execute(
         "INSERT INTO users(email,nickname,password) VALUES(?,?,?)", (email, nickname, password),
     ).lastrowid
-    db().execute("INSERT INTO tins(owner,name,kind) VALUES(?,'My Tin','personal')", (user_id,))
+    db().execute("INSERT INTO tins(owner,name,kind) VALUES(?,?,'personal')", (user_id, f"{nickname}'s Tin"))
     return user_id
 
 
@@ -333,21 +333,8 @@ def recipe_access(recipe_id):
     return recipe, member and author
 
 
-@app.get("/")
-@signed_in
-def home():
-    user = g.user["id"]
-    query = request.args.get("q", "").strip()[:200]
-    tab = request.args.get("tab", "all")
-    source = request.args.get("source", type=int)
-    collection = request.args.get("collection", "")
-    tins = db().execute(
-        """SELECT t.*, u.nickname AS owner_nickname FROM tins t JOIN users u ON u.id=t.owner
-           WHERE t.owner=? OR t.id IN(SELECT tin FROM members WHERE user=?)
-           OR t.id IN(SELECT tin FROM shares WHERE user=?) ORDER BY t.kind DESC, t.id""",
-        (user, user, user),
-    ).fetchall()
-    recipes = db().execute(
+def visible_recipes(user):
+    return db().execute(
         """SELECT r.*, t.name AS tin_name, f.recipe AS favorite
            FROM recipes r JOIN tins t ON t.id=r.tin
            LEFT JOIN members m ON m.tin=t.id AND m.user=:user
@@ -358,24 +345,86 @@ def home():
            ORDER BY r.id DESC""",
         {"user": user},
     ).fetchall()
+
+
+@app.get("/")
+@signed_in
+def home():
+    user = g.user["id"]
+    tab = request.args.get("tab", "all")
+    if tab == "collections":
+        legacy_name = request.args.get("collection", "").strip()[:80]
+        if legacy_name:
+            legacy = one("SELECT id FROM collections WHERE owner=? AND name=?", user, legacy_name)
+            if legacy:
+                return redirect(url_for("collection_page", collection_id=legacy["id"]))
+        collections = db().execute(
+            "SELECT id,name FROM collections WHERE owner=? ORDER BY name", (user,),
+        ).fetchall()
+        return render_template("home.html", tab=tab, collections=collections,
+                               has_invites=has_pending_invites())
+    query = request.args.get("q", "").strip()[:200]
+    source = request.args.get("source", type=int)
+    tins = db().execute(
+        """SELECT * FROM tins
+           WHERE owner=? OR id IN(SELECT tin FROM members WHERE user=?)
+           OR id IN(SELECT tin FROM shares WHERE user=?) ORDER BY kind DESC, id""",
+        (user, user, user),
+    ).fetchall()
+    recipes = visible_recipes(user)
     if source is not None:
         recipes = [r for r in recipes if r["tin"] == source]
-    collections = sorted({r["collection"] for r in recipes if r["collection"]}, key=str.casefold)
     recipes = [r for r in recipes if (tab != "favorites" or r["favorite"])
-               and (not collection or r["collection"] == collection)
                and query.casefold() in " ".join(r[k] for k in ("name", "origin", "ingredients", "collection")).casefold()]
     return render_template("home.html", recipes=recipes, tins=tins, query=query, tab=tab,
-                           has_invites=has_pending_invites(),
-                           collection=collection, collections=collections, source=source)
+                           has_invites=has_pending_invites(), source=source)
 
 
-def recipe_form():
+@app.post("/collections/new")
+@signed_in
+def new_collection():
+    name = value("name", 80)
+    if not name:
+        flash("Enter a collection name.")
+        return redirect(url_for("home", tab="collections"))
+    user = g.user["id"]
+    db().execute("INSERT OR IGNORE INTO collections(owner,name) VALUES(?,?)", (user, name))
+    collection = one("SELECT id FROM collections WHERE owner=? AND name=?", user, name)
+    db().commit()
+    return redirect(url_for("collection_page", collection_id=collection["id"]))
+
+
+@app.route("/collections/<int:collection_id>", methods=["GET", "POST"])
+@signed_in
+def collection_page(collection_id):
+    user = g.user["id"]
+    collection = one("SELECT * FROM collections WHERE id=? AND owner=?", collection_id, user)
+    if not collection:
+        abort(404)
+    if request.method == "POST":
+        recipe_id = request.form.get("recipe", type=int)
+        recipe_access(recipe_id)
+        db().execute("INSERT OR IGNORE INTO collection_recipes(collection,recipe) VALUES(?,?)",
+                     (collection_id, recipe_id))
+        db().commit()
+        return redirect(url_for("collection_page", collection_id=collection_id))
+    included = {row["recipe"] for row in db().execute(
+        "SELECT recipe FROM collection_recipes WHERE collection=?", (collection_id,),
+    )}
+    recipes = visible_recipes(user)
+    return render_template("collection.html", collection=collection,
+                           recipes=[recipe for recipe in recipes if recipe["id"] in included],
+                           choices=sorted((recipe for recipe in recipes if recipe["id"] not in included),
+                                          key=lambda recipe: recipe["name"].casefold()))
+
+
+def recipe_form(collection=""):
     fields = {"name": 140, "origin": 120, "ingredients": 20000, "directions": 30000,
-              "notes": 10000, "collection": 80}
+              "notes": 10000}
     values = tuple(value(field, limit) for field, limit in fields.items())
     if not values[0]:
         abort(400, "Enter a recipe name.")
-    return (*values, int("shush" in request.form))
+    return (*values, collection, int("shush" in request.form))
 
 
 def photo_uploads(recipe_id):
@@ -455,7 +504,7 @@ def edit_recipe(recipe_id):
     if request.method == "POST":
         db().execute(
             """UPDATE recipes SET name=?,origin=?,ingredients=?,directions=?,notes=?,collection=?,shush=?
-               WHERE id=?""", (*recipe_form(), recipe_id),
+               WHERE id=?""", (*recipe_form(recipe["collection"]), recipe_id),
         )
         for photo in request.form.getlist("remove_photo", type=int):
             db().execute("DELETE FROM photos WHERE id=? AND recipe=?", (photo, recipe_id))
@@ -495,7 +544,7 @@ def copy_recipe(recipe_id):
     ).lastrowid
     db().execute("INSERT INTO photos(recipe,mime,data) SELECT ?,mime,data FROM photos WHERE recipe=?", (copy_id, recipe_id))
     db().commit()
-    flash("A separate copy was saved to My Tin.")
+    flash(f"A separate copy was saved to {g.user['nickname']}'s Tin.")
     return redirect(url_for("recipe_page", recipe_id=copy_id))
 
 
@@ -552,6 +601,8 @@ def profile():
     if not nickname:
         abort(400, "Enter a nickname.")
     db().execute("UPDATE users SET nickname=? WHERE id=?", (nickname, g.user["id"]))
+    db().execute("UPDATE tins SET name=? WHERE owner=? AND kind='personal'",
+                 (f"{nickname}'s Tin", g.user["id"]))
     db().commit()
     flash("Nickname saved.")
     return redirect(url_for("settings"))
