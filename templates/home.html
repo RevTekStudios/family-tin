@@ -13,11 +13,12 @@
   </select>
 </form>
 {% endif %}
-<nav class="tabs" aria-label="Recipes">
+<nav class="tabs" aria-label="Recipes" data-recipe-tabs>
   {% for key,label in [('all','All Recipes'),('favorites','Favorites'),('collections','Collections')] %}
   <a href="{{ url_for('home', tab=key, q=query|default(none), source=source|default(none)) }}" {% if tab==key %}aria-current="page"{% endif %}>{{ label }}</a>
   {% endfor %}
 </nav>
+<div data-recipe-tab-content>
 {% if tab == 'collections' %}
 <details class="panel collection-create">
   <summary>+ New Collection</summary>
@@ -51,4 +52,5 @@
 {% endfor %}
 </div>
 {% endif %}
+</div>
 {% endblock %}
