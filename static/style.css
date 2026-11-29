@@ -177,7 +177,7 @@ fieldset, .panel { border: 1px solid #b59569; border-radius: 9px; padding: 13px;
 .settings-dialog::backdrop { background: #35292380; }
 legend { padding: 0 5px; }
 small { display: block; }
-.search { display: flex; gap: 7px; }
+.recipe-filters { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px; align-items: center; }
 .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; margin: 13px 0 9px; }
 .tabs a {
   min-height: 44px; display: grid; place-items: center; text-align: center;

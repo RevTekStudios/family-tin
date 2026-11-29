@@ -3,15 +3,31 @@
 {% block body %}
 <h1 class="visually-hidden">The Family Tin</h1>
 {% if tab != 'collections' %}
-<form class="stack" method="get" action="{{ url_for('home') }}">
-  <input type="hidden" name="tab" value="{{ tab }}">
-  <div class="search"><input type="search" aria-label="Search recipes" name="q" value="{{ query }}" placeholder="Search recipes"><button class="secondary">Search</button></div>
-  <label class="visually-hidden" for="source">Show recipes from</label>
-  <select id="source" name="source" data-submit>
-    <option value="">All tins</option>
-    {% for tin in tins %}<option value="{{ tin.id }}" {% if source == tin.id %}selected{% endif %}>{{ tin.name }}</option>{% endfor %}
-  </select>
-</form>
+<div class="recipe-filters">
+  <button type="button" class="secondary" data-open-dialog="recipe-search" aria-haspopup="dialog">Search</button>
+  <form method="get" action="{{ url_for('home') }}">
+    <input type="hidden" name="tab" value="{{ tab }}">
+    <input type="hidden" name="q" value="{{ query }}">
+    <label class="visually-hidden" for="source">Show recipes from</label>
+    <select id="source" name="source" data-submit>
+      <option value="">All tins</option>
+      {% for tin in tins %}<option value="{{ tin.id }}" {% if source == tin.id %}selected{% endif %}>{{ tin.name }}</option>{% endfor %}
+    </select>
+  </form>
+</div>
+<dialog class="settings-dialog" id="recipe-search" aria-labelledby="recipe-search-title">
+  <div class="settings-row settings-heading">
+    <h2 id="recipe-search-title">Search recipes</h2>
+    <button type="button" class="secondary icon-button" data-close-dialog aria-label="Close search">×</button>
+  </div>
+  <form class="settings-field" method="get" action="{{ url_for('home') }}">
+    <input type="hidden" name="tab" value="{{ tab }}">
+    {% if source is not none %}<input type="hidden" name="source" value="{{ source }}">{% endif %}
+    <label>Search term <input type="search" name="q" value="{{ query }}" maxlength="200" autofocus></label>
+    <button>Search</button>
+  </form>
+  {% if query %}<p><a href="{{ url_for('home', tab=tab, source=source) }}">Clear search</a></p>{% endif %}
+</dialog>
 {% endif %}
 <nav class="tabs" aria-label="Recipes" data-recipe-tabs>
   {% for key,label in [('all','All Recipes'),('favorites','Favorites'),('collections','Collections')] %}
