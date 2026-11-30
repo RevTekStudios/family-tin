@@ -47,6 +47,8 @@ npx.cmd --yes firebase-tools@15.37.0 emulators:exec --only firestore --project d
 
 The rehearsal runs the sharing flows against disposable SQLite fixtures, copies their resulting records to the local `demo-family-tin` emulator, and reads them back for comparison, including photo bytes. Flask still uses SQLite for normal requests. The emulator settings and rules are local test configuration.
 
+Use `--only auth,firestore,storage` in the command above to also exercise the new storage adapter. That check writes recipe, membership, invitation, and account records to Firestore, uploads a photo to the private Storage emulator bucket, and reads everything back through a fresh connection. The adapter is tested in isolation and is not selected by the Flask app yet.
+
 ## Try Firebase Authentication locally
 
 Use the same emulator command above with `--only auth,firestore` to run both integration checks. For a manual browser test, start the Auth emulator in one terminal:

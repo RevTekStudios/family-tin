@@ -1,2 +1,3 @@
 -r requirements.txt
 google-cloud-firestore>=2.21,<3
+google-cloud-storage>=3,<4
