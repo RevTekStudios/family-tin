@@ -2,6 +2,7 @@
 !Dockerfile
 !.dockerignore
 !app.py
+!durable_sqlite.py
 !firebase_auth.py
 !photo_store.py
 !recipe_permissions.py

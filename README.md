@@ -4,7 +4,7 @@ Family Tin is a private recipe box for families. Save your own recipes, invite r
 
 [Open the family pilot](https://family-tin-staging-7usojknf3a-uc.a.run.app)
 
-> The current pilot uses temporary SQLite storage on Cloud Run. Use sample recipes until the durable storage cutover is complete. Firebase sign-in accounts and the app's recipe database have separate lifecycles.
+The hosted app uses Firebase Authentication and durable database snapshots. The pilot URL and its QR code can stay in use until a custom domain is ready.
 
 ## Use the app
 
@@ -68,10 +68,12 @@ Create a demo account and use the verification link printed by the emulator. Use
 ## Storage and deployment
 
 - **Authentication** uses Firebase in the hosted app. The server associates a Firebase UID with the Family Tin profile used by the app.
-- **App records** such as recipes, tins, memberships, invitations, and collections currently use SQLite. The Firestore adapter and import rehearsal are tested locally. The live record cutover is pending.
-- **Recipe photos** can use the private Firebase Storage bucket when configured. Flask checks the recipe's permissions before serving a photo. Existing SQLite photos remain readable.
+- **App records** such as recipes, tins, memberships, invitations, and collections use SQLite for queries and access checks. In durable mode, committed SQLite snapshots are stored as private Firebase Storage objects. A Firestore transaction advances the pointer to the latest version and records its checksum. Stale writes are rejected so a competing save cannot overwrite newer data.
+- **Recipe photos** are stored as separate private bucket objects in durable mode. Flask checks the recipe's permissions before serving a photo. Existing inline SQLite photos remain readable.
 - **Appearance preferences** can be persisted by Firebase UID using the optional Firestore setting.
 
-The Cloud Run image uses Gunicorn and exposes `/api/health`. For hosted Firebase Auth, supply `FAMILY_TIN_AUTH=firebase` and `FAMILY_TIN_FIREBASE_API_KEY` from the project's Firebase web app config. Authorize the HTTPS host in Firebase Authentication. Optional settings are `FAMILY_TIN_PHOTO_BUCKET` for bucket-backed photos and `FAMILY_TIN_FIRESTORE_PREFERENCES=1` for Firestore themes. Keep browser access to private storage denied and use the Cloud Run runtime identity for server access. Use a separate `FAMILY_TIN_DATA` directory for Firebase modes.
+The Cloud Run image uses Gunicorn and exposes `/api/health`, which reports the configured storage mode. For hosted Firebase Auth, supply `FAMILY_TIN_AUTH=firebase` and `FAMILY_TIN_FIREBASE_API_KEY` from the project's Firebase web app config. Authorize the HTTPS host in Firebase Authentication. Use `FAMILY_TIN_DURABLE_STORAGE=1`, `FAMILY_TIN_PHOTO_BUCKET=family-tin.firebasestorage.app`, and a stable `FAMILY_TIN_NAMESPACE` to select the hosted data. Keep browser access to private storage denied and use the Cloud Run runtime identity for server access. Use a separate `FAMILY_TIN_DATA` directory for Firebase modes.
+
+This snapshot backend is intended for a small family group. Each committed change writes a new snapshot. Keep the active namespace and Firebase project the same across redeploys and domain changes. Take care when changing schema or pruning snapshots, since the current Firestore pointer refers to a specific immutable object.
 
 The Cloud Run and Docker upload allowlists exclude local databases, credentials, and test files. The pilot URL can be replaced with a custom domain later while continuing to use the same Firebase project and stored data.

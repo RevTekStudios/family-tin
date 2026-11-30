@@ -14,6 +14,7 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template,
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from firebase_auth import AuthError, FirebaseAuth, FirebaseAuthEmulator
+from durable_sqlite import ConcurrentSave, DurableSQLite, DurableStorageError
 from firestore_store import FirestoreBackend, FirestoreStore
 from photo_store import PhotoBucket, PhotoStoreError
 from recipe_permissions import recipe_permissions
@@ -67,29 +68,41 @@ elif auth_mode == "firebase":
         "projectId": "family-tin",
     }
 data_dir.mkdir(parents=True, exist_ok=True)
-key_file = data_dir / "session.key"
-if not key_file.exists():
-    try:
-        with key_file.open("x") as handle:
-            handle.write(secrets.token_hex(32))
-    except FileExistsError:
-        pass
+schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
+database_path = data_dir / "family-tin.sqlite3"
+durable_database = None
+if os.environ.get("FAMILY_TIN_DURABLE_STORAGE") == "1":
+    if not firebase_auth or not photo_bucket:
+        raise RuntimeError("Durable storage requires Firebase Auth and a configured private bucket.")
+    durable_database = DurableSQLite(FirestoreBackend(
+        os.environ.get("FAMILY_TIN_FIREBASE_PROJECT", "family-tin"),
+        os.environ.get("FAMILY_TIN_NAMESPACE", "staging"),
+        bucket_name,
+    ), schema)
+    durable_database.initialize()
+    secret_key = durable_database.session_key()
+else:
+    key_file = data_dir / "session.key"
+    if not key_file.exists():
+        try:
+            with key_file.open("x") as handle:
+                handle.write(secrets.token_hex(32))
+        except FileExistsError:
+            pass
+    secret_key = key_file.read_text().strip()
+    with closing(sqlite3.connect(database_path)) as database:
+        database.executescript(schema)
 app.config.update(
-    SECRET_KEY=key_file.read_text().strip(),
+    SECRET_KEY=secret_key,
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=bool(os.environ.get("K_SERVICE")) or os.environ.get("FAMILY_TIN_HTTPS") == "1",
     MAX_CONTENT_LENGTH=18 * 1024 * 1024,
     PERMANENT_SESSION_LIFETIME=30 * 24 * 3600,
 )
-database_path = data_dir / "family-tin.sqlite3"
-with closing(sqlite3.connect(database_path)) as database:
-    database.executescript(Path(__file__).with_name("schema.sql").read_text(encoding="utf-8"))
-
-
 def db():
     if "db" not in g:
-        g.db = sqlite3.connect(database_path)
+        g.db = durable_database.connect() if durable_database else sqlite3.connect(database_path)
         g.db.row_factory = sqlite3.Row
         g.db.execute("PRAGMA foreign_keys = ON")
     return g.db
@@ -233,6 +246,13 @@ def firebase_login(email, password):
                 user = None
             if user and firebase_auth.email_verified(account):
                 return start_session(user["id"], "remember" in request.form)
+            if durable_database and not user and not row("users", email=email) and firebase_auth.email_verified(account):
+                db().execute("BEGIN IMMEDIATE")
+                nickname = (account.get("displayName") or "").strip()[:60] or "Family Member"
+                user_id = create_profile(email, nickname, "")
+                store().put("firebase_identities", uid=account["localId"], user=user_id)
+                store().commit()
+                return start_session(user_id, "remember" in request.form)
             if user:
                 firebase_auth.send_verification(account)
                 flash("Verify your email before signing in. We sent a verification link.")
@@ -936,7 +956,7 @@ def service_worker():
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "storage": "durable" if durable_database else "sqlite"}
 
 
 @app.errorhandler(400)
@@ -953,6 +973,13 @@ def photo_store_error(error):
     app.logger.warning("%s", error)
     return render_template("error.html", error={"name": "Photo storage unavailable",
                                                "description": "Try again in a moment."}), 503
+
+
+@app.errorhandler(DurableStorageError)
+def durable_storage_error(error):
+    status = 409 if isinstance(error, ConcurrentSave) else 503
+    return render_template("error.html", error={"name": "Save conflict" if status == 409 else "Storage unavailable",
+                                               "description": str(error)}), status
 
 
 if __name__ == "__main__":
