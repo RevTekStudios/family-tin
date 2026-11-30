@@ -4,7 +4,7 @@ A local test build of the installable family recipe web app. It uses Flask and S
 
 ## Run in VS Code on Windows
 
-Extract the contents of this ZIP to `D:\RevTek Studios\Labs\Family Tin`, then open that folder in VS Code. Use Python 3.10 or later. In the integrated PowerShell terminal:
+Extract the contents of this ZIP to `Wherever you put it`, then open that folder in VS Code. Use Python 3.10 or later. In the integrated PowerShell terminal:
 
 ```powershell
 py -m venv .venv
