@@ -14,7 +14,9 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template,
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from firebase_auth import AuthError, FirebaseAuth, FirebaseAuthEmulator
+from firestore_store import FirestoreBackend, FirestoreStore
 from photo_store import PhotoBucket, PhotoStoreError
+from sqlite_store import SQLiteStore
 
 app = Flask(__name__)
 THEMES = {
@@ -36,6 +38,15 @@ if bucket_name := os.environ.get("FAMILY_TIN_PHOTO_BUCKET"):
     )
 firebase_auth = None
 auth_mode = os.environ.get("FAMILY_TIN_AUTH", "sqlite")
+cloud_preferences = None
+if os.environ.get("FAMILY_TIN_FIRESTORE_PREFERENCES") == "1":
+    if auth_mode not in {"firebase", "firebase-emulator"}:
+        raise RuntimeError("Firestore preferences require a Firebase identity.")
+    cloud_preferences = FirestoreBackend(
+        os.environ.get("FAMILY_TIN_FIREBASE_PROJECT", "family-tin"),
+        os.environ.get("FAMILY_TIN_NAMESPACE", "staging"),
+        os.environ.get("FAMILY_TIN_PHOTO_BUCKET", "family-tin.firebasestorage.app"),
+    )
 if auth_mode not in {"sqlite", "firebase", "firebase-emulator"}:
     raise RuntimeError("Unknown FAMILY_TIN_AUTH mode.")
 if os.environ.get("K_SERVICE") and auth_mode != "firebase":
@@ -87,6 +98,38 @@ def one(sql, *args):
     return db().execute(sql, args).fetchone()
 
 
+def store():
+    return SQLiteStore(db())
+
+
+def rows(table, **where):
+    return store().find(table, **where)
+
+
+def row(table, **where):
+    return next(iter(rows(table, **where)), None)
+
+
+def firebase_profile(uid):
+    identity = row("firebase_identities", uid=uid)
+    return row("users", id=identity["user"]) if identity else None
+
+
+def user_theme(user_id, identity):
+    if cloud_preferences and identity:
+        from google.api_core.exceptions import GoogleAPIError
+
+        try:
+            preferences = FirestoreStore(cloud_preferences).find("preferences", uid=identity["uid"])
+        except GoogleAPIError:
+            app.logger.warning("Could not load Firestore theme preferences.")
+            preferences = []
+        if preferences:
+            return preferences[0]["theme"]
+    preference = row("user_themes", user=user_id)
+    return preference["theme"] if preference else "cranberry"
+
+
 @app.teardown_appcontext
 def close_db(error):
     connection = g.pop("db", None)
@@ -120,13 +163,15 @@ def load_user():
         firebase_auth and request.endpoint in {"login", "register", "google_login", "phone_login"}
     ):
         db().execute("BEGIN IMMEDIATE")
-    g.user = one(
-        """SELECT u.id,u.email,u.nickname,f.uid AS firebase_uid,COALESCE(p.theme,'cranberry') AS theme FROM users u
-           LEFT JOIN firebase_identities f ON f.user=u.id
-           LEFT JOIN user_themes p ON p.user=u.id
-           WHERE u.id=? AND (f.uid IS NOT NULL)=?""",
-        session.get("user"), firebase_auth is not None,
-    )
+    g.user = None
+    user_id = session.get("user")
+    if user_id is not None:
+        profile = row("users", id=user_id)
+        identity = row("firebase_identities", user=user_id)
+        if profile and bool(identity) == bool(firebase_auth):
+            g.user = {"id": profile["id"], "email": profile["email"], "nickname": profile["nickname"],
+                      "firebase_uid": identity["uid"] if identity else None,
+                      "theme": user_theme(user_id, identity)}
 
 
 @app.after_request
@@ -182,10 +227,9 @@ def firebase_login(email, password):
     if 0 < len(password) <= 256:
         try:
             account = firebase_auth.sign_in(email, password)
-            user = one(
-                """SELECT u.id FROM users u JOIN firebase_identities f ON f.user=u.id
-                   WHERE f.uid=? AND u.email=?""", account["localId"], account["email"],
-            )
+            user = firebase_profile(account["localId"])
+            if user and user["email"] != account["email"]:
+                user = None
             if user and firebase_auth.email_verified(account):
                 return start_session(user["id"], "remember" in request.form)
             if user:
@@ -201,10 +245,8 @@ def firebase_login(email, password):
 
 
 def create_profile(email, nickname, password):
-    user_id = db().execute(
-        "INSERT INTO users(email,nickname,password) VALUES(?,?,?)", (email, nickname, password),
-    ).lastrowid
-    db().execute("INSERT INTO tins(owner,name,kind) VALUES(?,?,'personal')", (user_id, f"{nickname}'s Tin"))
+    user_id = store().put("users", email=email, nickname=nickname, password=password)
+    store().put("tins", owner=user_id, name=f"{nickname}'s Tin", kind="personal")
     return user_id
 
 
@@ -216,12 +258,12 @@ def firebase_register(email, nickname, password):
               else "Could not create that account. Check your email and password.")
         return None
     db().execute("BEGIN IMMEDIATE")
-    if one("SELECT id FROM users WHERE email=?", email):
+    if row("users", email=email):
         flash("That email already has an account. Sign in to continue.")
         return None
     user_id = create_profile(email, nickname, "")
-    db().execute("INSERT INTO firebase_identities(uid,user) VALUES(?,?)", (account["localId"], user_id))
-    db().commit()
+    store().put("firebase_identities", uid=account["localId"], user=user_id)
+    store().commit()
     try:
         firebase_auth.send_verification(account)
         flash("Account created. Verify your email before signing in.")
@@ -251,19 +293,16 @@ def google_login():
         return redirect(url_for("login"))
 
     db().execute("BEGIN IMMEDIATE")
-    user = one(
-        """SELECT u.id,u.email FROM users u JOIN firebase_identities f ON f.user=u.id
-           WHERE f.uid=?""", account["localId"],
-    )
+    user = firebase_profile(account["localId"])
     if user and user["email"] == email:
         return start_session(user["id"])
-    if user or one("SELECT id FROM users WHERE email=?", email):
+    if user or row("users", email=email):
         flash("This sign-in does not match the existing Family Tin profile.")
         return redirect(url_for("login"))
     nickname = (account.get("displayName") or "").strip()[:60] or "Family Member"
     user_id = create_profile(email, nickname, "")
-    db().execute("INSERT INTO firebase_identities(uid,user) VALUES(?,?)", (account["localId"], user_id))
-    db().commit()
+    store().put("firebase_identities", uid=account["localId"], user=user_id)
+    store().commit()
     return start_session(user_id)
 
 
@@ -279,7 +318,7 @@ def login():
             if response is not None:
                 return response
         else:
-            user = one("SELECT * FROM users WHERE email=?", email)
+            user = row("users", email=email)
             if user and len(password) <= 256 and check_password_hash(user["password"], password):
                 return start_session(user["id"], "remember" in request.form)
             flash("Check your email and password.")
@@ -302,10 +341,9 @@ def phone_login():
         return redirect(url_for("login"))
     user = None
     if account.get("phoneNumber") and account.get("emailVerified") and not account.get("disabled"):
-        user = one(
-            """SELECT u.id FROM users u JOIN firebase_identities f ON f.user=u.id
-               WHERE f.uid=? AND u.email=?""", account["localId"], account.get("email"),
-        )
+        user = firebase_profile(account["localId"])
+        if user and user["email"] != account.get("email"):
+            user = None
     if not user:
         flash("Sign in with email or Google first, then link your phone in Settings.")
         return redirect(url_for("login"))
@@ -322,7 +360,7 @@ def register():
         password = request.form.get("password", "")
         if not nickname or not 8 <= len(password) <= 256:
             flash("Enter a nickname and a password of 8–256 characters.")
-        elif one("SELECT id FROM users WHERE email=?", email):
+        elif row("users", email=email):
             flash("That email already has an account. Sign in to continue.")
         elif firebase_auth:
             response = firebase_register(email, nickname, password)
@@ -330,7 +368,7 @@ def register():
                 return response
         else:
             user_id = create_profile(email, nickname, generate_password_hash(password))
-            db().commit()
+            store().commit()
             return start_session(user_id, "remember" in request.form)
     return render_template("auth.html", register=True)
 
@@ -694,12 +732,15 @@ def appearance():
     theme = request.form.get("theme")
     if theme not in THEMES:
         abort(400, "Choose a tin color.")
-    db().execute(
-        """INSERT INTO user_themes(user,theme) VALUES(?,?)
-           ON CONFLICT(user) DO UPDATE SET theme=excluded.theme""",
-        (g.user["id"], theme),
-    )
-    db().commit()
+    if cloud_preferences:
+        def save_preference(transaction):
+            transaction.put("preferences", uid=g.user["firebase_uid"], theme=theme)
+            transaction.commit()
+
+        cloud_preferences.transaction(save_preference)
+    else:
+        store().put("user_themes", user=g.user["id"], theme=theme)
+        store().commit()
     flash("Tin color saved.")
     return redirect(url_for("settings"))
 

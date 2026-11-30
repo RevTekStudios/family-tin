@@ -51,6 +51,8 @@ Use `--only auth,firestore,storage` in the command above to also exercise the ne
 
 The Flask photo path can use a private bucket by setting `FAMILY_TIN_PHOTO_BUCKET` with a separate `FAMILY_TIN_DATA` directory. It stores new photo bytes in the bucket and checks recipe permissions before serving them. Existing SQLite photo bytes remain readable. The demo integration test also verifies that removing a photo from an original recipe leaves a saved copy intact.
 
+Setting `FAMILY_TIN_FIRESTORE_PREFERENCES=1` with Firebase Authentication stores theme preferences by Firebase UID. The emulator test verifies that a theme survives a fresh app and a fresh SQLite database while a different account still gets the default theme.
+
 ## Try Firebase Authentication locally
 
 Use the same emulator command above with `--only auth,firestore` to run both integration checks. For a manual browser test, start the Auth emulator in one terminal:

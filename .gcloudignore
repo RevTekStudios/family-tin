@@ -4,6 +4,8 @@
 !app.py
 !firebase_auth.py
 !photo_store.py
+!firestore_store.py
+!sqlite_store.py
 !schema.sql
 !requirements.txt
 !requirements-cloud-run.txt

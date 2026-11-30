@@ -13,6 +13,7 @@ KEYS = {
     "recipes": ("id",), "photos": ("id",), "favorites": ("user", "recipe"),
     "saved_ingredients": ("user", "key"), "collections": ("id",),
     "collection_recipes": ("collection", "recipe"),
+    "preferences": ("uid",),
 }
 
 

@@ -369,6 +369,38 @@ class SharingTests(unittest.TestCase):
             account["localId"] = "unlinked-uid"
             self.assertEqual(self.post(client, "/login/phone", id_token="fixture").location, "/login")
 
+    @unittest.skipUnless(
+        os.environ.get("FIRESTORE_EMULATOR_HOST") and os.environ.get("STORAGE_EMULATOR_HOST"),
+        "Start the Firestore and Storage emulators",
+    )
+    def test_firestore_theme_survives_fresh_app_and_local_database(self):
+        settings = {
+            "FAMILY_TIN_FIRESTORE_PREFERENCES": "1",
+            "FAMILY_TIN_FIREBASE_PROJECT": "demo-family-tin",
+            "FAMILY_TIN_PHOTO_BUCKET": "demo-family-tin.appspot.com",
+            "FAMILY_TIN_NAMESPACE": f"preferences-{uuid4().hex}",
+        }
+        def signed_in_client(app, uid):
+            account = {
+                "localId": uid, "email": f"{uid}@example.com", "emailVerified": True,
+                "displayName": uid, "providerUserInfo": [{"providerId": "google.com"}],
+            }
+            client = app.test_client()
+            client.get("/login")
+            with patch("firebase_auth.FirebaseAuth.lookup", return_value=account):
+                self.assertEqual(self.post(client, "/login/google", id_token="fixture").location, "/")
+            return client
+
+        with patch.dict("os.environ", settings):
+            first = self.load_app("firebase")
+            baker = signed_in_client(first, "baker")
+            self.assertEqual(self.post(baker, "/settings/appearance", theme="blue").location, "/settings")
+            second = self.load_app("firebase")
+            other = signed_in_client(second, "other")
+            self.assertIn('data-theme="cranberry"', other.get("/").text)
+            baker = signed_in_client(second, "baker")
+            self.assertIn('data-theme="blue"', baker.get("/").text)
+
     @unittest.skipUnless(os.environ.get("STORAGE_EMULATOR_HOST"), "Start the Storage emulator")
     def test_bucket_photos_follow_recipe_permissions_and_copy_independence(self):
         with patch.dict("os.environ", {
