@@ -24,6 +24,7 @@ TABLE_KEYS = {
     "transfers": ("tin",),
     "recipes": ("id",),
     "photos": ("id",),
+    "photo_objects": ("photo",),
     "favorites": ("user", "recipe"),
     "saved_ingredients": ("user", "key"),
     "collections": ("id",),

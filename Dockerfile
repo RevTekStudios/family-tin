@@ -4,9 +4,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     FAMILY_TIN_DATA=/tmp/family-tin-staging
 WORKDIR /app
-COPY requirements-cloud-run.txt requirements.txt ./
+COPY requirements-cloud-run.txt requirements-firestore.txt requirements.txt ./
 RUN pip install --no-cache-dir -r requirements-cloud-run.txt
-COPY app.py firebase_auth.py schema.sql ./
+COPY app.py firebase_auth.py photo_store.py schema.sql ./
 COPY static/ static/
 COPY templates/ templates/
 USER 65532:65532

@@ -14,6 +14,7 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template,
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from firebase_auth import AuthError, FirebaseAuth, FirebaseAuthEmulator
+from photo_store import PhotoBucket, PhotoStoreError
 
 app = Flask(__name__)
 THEMES = {
@@ -22,6 +23,17 @@ THEMES = {
     "green": ("Green", "#456a42"),
 }
 data_dir = Path(os.environ.get("FAMILY_TIN_DATA", Path(__file__).parent / "instance"))
+photo_bucket = None
+if bucket_name := os.environ.get("FAMILY_TIN_PHOTO_BUCKET"):
+    if not os.environ.get("FAMILY_TIN_DATA") or data_dir.resolve().is_relative_to(
+        Path(__file__).resolve().with_name("instance").resolve()
+    ):
+        raise RuntimeError("Use a separate FAMILY_TIN_DATA directory for bucket-backed photos.")
+    photo_bucket = PhotoBucket(
+        os.environ.get("FAMILY_TIN_FIREBASE_PROJECT", "family-tin"),
+        bucket_name,
+        os.environ.get("FAMILY_TIN_NAMESPACE", "staging"),
+    )
 firebase_auth = None
 auth_mode = os.environ.get("FAMILY_TIN_AUTH", "sqlite")
 if auth_mode not in {"sqlite", "firebase", "firebase-emulator"}:
@@ -478,6 +490,7 @@ def recipe_form(collection=""):
 
 
 def photo_uploads(recipe_id):
+    uploads = []
     for upload in request.files.getlist("photos"):
         if not upload.filename:
             continue
@@ -492,7 +505,16 @@ def photo_uploads(recipe_id):
             mime = "image/webp"
         else:
             abort(400, "Choose JPG, PNG, or WebP photos.")
-        db().execute("INSERT INTO photos(recipe,mime,data) VALUES(?,?,?)", (recipe_id, mime, data))
+        uploads.append((mime, data))
+    for mime, data in uploads:
+        if photo_bucket:
+            object_name = photo_bucket.upload(data, mime)
+            photo_id = db().execute(
+                "INSERT INTO photos(recipe,mime,data) VALUES(?,?,?)", (recipe_id, mime, b""),
+            ).lastrowid
+            db().execute("INSERT INTO photo_objects VALUES(?,?)", (photo_id, object_name))
+        else:
+            db().execute("INSERT INTO photos(recipe,mime,data) VALUES(?,?,?)", (recipe_id, mime, data))
 
 
 def remember_ingredients(user):
@@ -577,11 +599,19 @@ def recipe_page(recipe_id):
 @app.get("/photo/<int:photo_id>")
 @signed_in
 def photo(photo_id):
-    record = one("SELECT recipe,mime,data FROM photos WHERE id=?", photo_id)
+    record = one(
+        """SELECT p.recipe,p.mime,p.data,o.object_name FROM photos p
+           LEFT JOIN photo_objects o ON o.photo=p.id WHERE p.id=?""", photo_id,
+    )
     if not record:
         abort(404)
     recipe_access(record["recipe"])
-    return Response(record["data"], mimetype=record["mime"])
+    data = record["data"]
+    if record["object_name"]:
+        if not photo_bucket:
+            abort(503, "Photo storage is temporarily unavailable.")
+        data = photo_bucket.download(record["object_name"])
+    return Response(data, mimetype=record["mime"])
 
 
 @app.post("/recipe/<int:recipe_id>/copy")
@@ -593,7 +623,15 @@ def copy_recipe(recipe_id):
            SELECT ?,?,name,origin,ingredients,directions,notes,collection,0 FROM recipes WHERE id=?""",
         (personal_tin()["id"], g.user["id"], recipe_id),
     ).lastrowid
-    db().execute("INSERT INTO photos(recipe,mime,data) SELECT ?,mime,data FROM photos WHERE recipe=?", (copy_id, recipe_id))
+    for photo_record in db().execute(
+        """SELECT p.mime,p.data,o.object_name FROM photos p
+           LEFT JOIN photo_objects o ON o.photo=p.id WHERE p.recipe=? ORDER BY p.id""", (recipe_id,),
+    ).fetchall():
+        photo_id = db().execute(
+            "INSERT INTO photos(recipe,mime,data) VALUES(?,?,?)", (copy_id, photo_record["mime"], photo_record["data"]),
+        ).lastrowid
+        if photo_record["object_name"]:
+            db().execute("INSERT INTO photo_objects VALUES(?,?)", (photo_id, photo_record["object_name"]))
     db().commit()
     flash(f"A separate copy was saved to {g.user['nickname']}'s Tin.")
     return redirect(url_for("recipe_page", recipe_id=copy_id))
@@ -856,8 +894,16 @@ def health():
 @app.errorhandler(403)
 @app.errorhandler(404)
 @app.errorhandler(413)
+@app.errorhandler(503)
 def error_page(error):
     return render_template("error.html", error=error), error.code
+
+
+@app.errorhandler(PhotoStoreError)
+def photo_store_error(error):
+    app.logger.warning("%s", error)
+    return render_template("error.html", error={"name": "Photo storage unavailable",
+                                               "description": "Try again in a moment."}), 503
 
 
 if __name__ == "__main__":

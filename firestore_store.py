@@ -3,6 +3,7 @@ import json
 import os
 import re
 from uuid import uuid4
+from photo_store import PhotoBucket
 
 
 KEYS = {
@@ -18,7 +19,7 @@ KEYS = {
 class FirestoreBackend:
     def __init__(self, project, namespace, bucket):
         from google.auth.credentials import AnonymousCredentials
-        from google.cloud import firestore, storage
+        from google.cloud import firestore
 
         emulator = os.environ.get("FIRESTORE_EMULATOR_HOST")
         storage_emulator = os.environ.get("STORAGE_EMULATOR_HOST")
@@ -36,8 +37,7 @@ class FirestoreBackend:
             raise RuntimeError("Configure a valid Firestore namespace.")
         self.client = firestore.Client(project=project, credentials=credentials)
         self.root = self.client.collection("family_tin").document(namespace)
-        self.bucket = storage.Client(project=project, credentials=credentials).bucket(bucket)
-        self.photo_prefix = f"family-tin/{namespace}/photos/"
+        self.photos = PhotoBucket(project, bucket, namespace)
 
     def transaction(self, callback):
         from google.cloud.firestore import transactional
@@ -91,10 +91,7 @@ class FirestoreStore:
             record = {**record, "id": int(uuid4().hex[:13], 16) or 1}
         if table == "photos" and "data" in record:
             data = record["data"]
-            path = self.backend.photo_prefix + uuid4().hex
-            self.backend.bucket.blob(path).upload_from_string(
-                data, content_type=record["mime"], if_generation_match=0, timeout=20,
-            )
+            path = self.backend.photos.upload(data, record["mime"])
             record = {key: value for key, value in record.items() if key != "data"}
             record["object"] = path
         self.pending[self.reference(table, record)] = record
@@ -117,7 +114,4 @@ class FirestoreStore:
                 self.transaction.set(reference, record)
 
     def photo_data(self, record):
-        path = record["object"]
-        if not path.startswith(self.backend.photo_prefix):
-            raise ValueError("Photo belongs to another data namespace.")
-        return self.backend.bucket.blob(path).download_as_bytes(timeout=20)
+        return self.backend.photos.download(record["object"])

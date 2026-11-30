@@ -49,6 +49,8 @@ The rehearsal runs the sharing flows against disposable SQLite fixtures, copies 
 
 Use `--only auth,firestore,storage` in the command above to also exercise the new storage adapter. That check writes recipe, membership, invitation, and account records to Firestore, uploads a photo to the private Storage emulator bucket, and reads everything back through a fresh connection. The adapter is tested in isolation and is not selected by the Flask app yet.
 
+The Flask photo path can use a private bucket by setting `FAMILY_TIN_PHOTO_BUCKET` with a separate `FAMILY_TIN_DATA` directory. It stores new photo bytes in the bucket and checks recipe permissions before serving them. Existing SQLite photo bytes remain readable. The demo integration test also verifies that removing a photo from an original recipe leaves a saved copy intact.
+
 ## Try Firebase Authentication locally
 
 Use the same emulator command above with `--only auth,firestore` to run both integration checks. For a manual browser test, start the Auth emulator in one terminal:

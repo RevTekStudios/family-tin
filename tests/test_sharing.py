@@ -1,4 +1,5 @@
 import importlib.util
+import io
 import json
 import os
 import re
@@ -367,6 +368,34 @@ class SharingTests(unittest.TestCase):
             client.get("/login")
             account["localId"] = "unlinked-uid"
             self.assertEqual(self.post(client, "/login/phone", id_token="fixture").location, "/login")
+
+    @unittest.skipUnless(os.environ.get("STORAGE_EMULATOR_HOST"), "Start the Storage emulator")
+    def test_bucket_photos_follow_recipe_permissions_and_copy_independence(self):
+        with patch.dict("os.environ", {
+            "FAMILY_TIN_FIREBASE_PROJECT": "demo-family-tin",
+            "FAMILY_TIN_PHOTO_BUCKET": "demo-family-tin.appspot.com",
+            "FAMILY_TIN_NAMESPACE": f"test-{uuid4().hex}",
+        }):
+            self.app = self.load_app()
+        self.owner = self.register("owner")
+        self.guest = self.register("guest")
+        self.other = self.register("other")
+        content = b"\x89PNG\r\n\x1a\nfixture photo"
+        recipe = self.add_recipe(self.owner, 1, "Cake", photos=(io.BytesIO(content), "cake.png"))
+        self.assertEqual(self.guest.get("/photo/1").status_code, 404)
+        self.invite_guest(1)
+        self.assertEqual(self.guest.get("/photo/1").data, content)
+        private = self.add_recipe(self.owner, 1, "Secret Cake", shush="on",
+                                  photos=(io.BytesIO(content), "secret.png"))
+        self.assertEqual(self.guest.get(private).status_code, 404)
+        self.assertEqual(self.guest.get("/photo/2").status_code, 404)
+        self.assertEqual(self.post(self.guest, f"{recipe}/copy").status_code, 302)
+        self.assertEqual(self.post(self.owner, f"{recipe}/edit", name="Cake", remove_photo="1").location, recipe)
+        self.assertEqual(self.owner.get("/photo/1").status_code, 404)
+        self.assertEqual(self.guest.get("/photo/3").data, content)
+        self.assertEqual(self.other.get("/photo/3").status_code, 404)
+        with closing(sqlite3.connect(self.database_path)) as connection:
+            self.assertEqual(connection.execute("SELECT length(data) FROM photos").fetchall(), [(0,), (0,)])
 
     @unittest.skipUnless(os.environ.get("FIRESTORE_EMULATOR_HOST"), "Firestore emulator is not running")
     def test_firestore_round_trip_for_sharing_workflows(self):

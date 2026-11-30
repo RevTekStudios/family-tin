@@ -1,2 +1,2 @@
--r requirements.txt
+-r requirements-firestore.txt
 gunicorn>=23,<25

@@ -3,9 +3,11 @@
 !.dockerignore
 !app.py
 !firebase_auth.py
+!photo_store.py
 !schema.sql
 !requirements.txt
 !requirements-cloud-run.txt
+!requirements-firestore.txt
 !static/
 !static/**
 !templates/
