@@ -22,7 +22,7 @@ In **Settings → Appearance**, choose Cranberry, Blue, or Green. **Settings →
 Prerequisites are Git and Python 3.10 or newer. From PowerShell:
 
 ```powershell
-git clone -b staging/cloud-run https://github.com/RevTekStudios/family-tin.git
+git clone https://github.com/RevTekStudios/family-tin.git
 cd family-tin
 py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
@@ -31,7 +31,7 @@ py -m venv .venv
 
 Open [http://127.0.0.1:5000](http://127.0.0.1:5000) and create a local account. The default local mode uses SQLite and local email/password credentials. Local accounts and data are independent of the hosted Firebase project. The database and session key are stored under the ignored `instance/` folder. Keep that folder when updating the app.
 
-If you already have the repository open in VS Code, run the virtual environment, dependency, and app commands from the repository root.
+If you downloaded a ZIP from GitHub, extract it to a folder of your choice and open that folder in VS Code. Skip the clone and change-directory commands, then run the remaining commands from the folder containing app.py.
 
 ## Run the tests
 
@@ -63,7 +63,7 @@ $env:FAMILY_TIN_DATA = Join-Path $PWD '.venv/auth-demo-data'
 .\.venv\Scripts\python.exe app.py
 ```
 
-Create a demo account and use the verification link printed by the emulator. Use a fresh terminal to return to the default SQLite login. On the hosted branch, phone sign-in requires the Firebase Phone provider and an allowed SMS region. A user signs in with verified email or Google first, then links a number in Settings.
+Create a demo account and use the verification link printed by the emulator. Use a fresh terminal to return to the default SQLite login. In the hosted app, phone sign-in requires the Firebase Phone provider and an allowed SMS region. A user signs in with verified email or Google first, then links a number in Settings.
 
 ## Storage and deployment
 
