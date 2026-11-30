@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from google.auth.credentials import AnonymousCredentials
 from google.cloud import firestore
+from firestore_store import FirestoreBackend, KEYS
 
 
 TABLE_KEYS = {
@@ -77,3 +78,35 @@ def copy_fixture(source):
                 counts[table] += 1
     run.set({"counts": counts})
     return run
+
+
+def rehearse_runtime_import(source):
+    """Populate an isolated emulator namespace in the runtime document format."""
+    source = Path(source).resolve(strict=True)
+    instance = Path(__file__).resolve().with_name("instance").resolve()
+    if source.is_relative_to(instance):
+        raise ValueError("Use a disposable fixture outside the instance folder.")
+    if not os.environ.get("FIRESTORE_EMULATOR_HOST") or not os.environ.get("STORAGE_EMULATOR_HOST"):
+        raise RuntimeError("Start the local Firestore and Storage emulators.")
+    backend = FirestoreBackend("demo-family-tin", f"import-{uuid4().hex}", "demo-family-tin.appspot.com")
+    counts = {}
+    with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as connection:
+        connection.row_factory = sqlite3.Row
+        connection.execute("BEGIN")
+        if connection.execute("SELECT 1 FROM photo_objects LIMIT 1").fetchone():
+            raise ValueError("This rehearsal expects inline SQLite photos.")
+        for table in KEYS:
+            if table == "preferences":
+                continue
+            cursor = connection.execute(f"SELECT * FROM {table}")
+            counts[table] = 0
+            while batch := cursor.fetchmany(1 if table == "photos" else 150):
+                def import_batch(store):
+                    for record in batch:
+                        store.put(table, **dict(record))
+                    store.commit()
+
+                backend.transaction(import_batch)
+                counts[table] += len(batch)
+    backend.root.set({"import_complete": True, "counts": counts})
+    return backend

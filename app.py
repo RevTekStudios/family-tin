@@ -16,6 +16,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from firebase_auth import AuthError, FirebaseAuth, FirebaseAuthEmulator
 from firestore_store import FirestoreBackend, FirestoreStore
 from photo_store import PhotoBucket, PhotoStoreError
+from recipe_permissions import recipe_permissions
 from sqlite_store import SQLiteStore
 
 app = Flask(__name__)
@@ -406,12 +407,12 @@ def personal_tin():
 
 
 def tin_access(tin_id):
-    return one(
-        """SELECT t.*, m.user AS member, s.user AS guest FROM tins t
-           LEFT JOIN members m ON m.tin=t.id AND m.user=?
-           LEFT JOIN shares s ON s.tin=t.id AND s.user=? WHERE t.id=?""",
-        g.user["id"], g.user["id"], tin_id,
-    )
+    tin = row("tins", id=tin_id)
+    if not tin:
+        return None
+    user = g.user["id"]
+    return {**tin, "member": user if row("members", tin=tin_id, user=user) else None,
+            "guest": user if row("shares", tin=tin_id, user=user) else None}
 
 
 def recipe_access(recipe_id):
@@ -419,25 +420,32 @@ def recipe_access(recipe_id):
     if not recipe:
         abort(404)
     tin = tin_access(recipe["tin"])
-    member = tin["owner"] == g.user["id"] or tin["member"] is not None
-    author = recipe["author"] == g.user["id"]
-    if not (member and author or not recipe["shush"] and (member or tin["guest"] is not None)):
+    can_read, can_edit = recipe_permissions(
+        recipe, tin, g.user["id"], member=bool(tin and tin["member"] is not None),
+        guest=bool(tin and tin["guest"] is not None),
+    )
+    if not can_read:
         abort(404)
-    return recipe, member and author
+    return recipe, can_edit
 
 
 def visible_recipes(user):
-    return db().execute(
-        """SELECT r.*, t.name AS tin_name, f.recipe AS favorite
-           FROM recipes r JOIN tins t ON t.id=r.tin
-           LEFT JOIN members m ON m.tin=t.id AND m.user=:user
-           LEFT JOIN shares s ON s.tin=t.id AND s.user=:user
-           LEFT JOIN favorites f ON f.recipe=r.id AND f.user=:user
-           WHERE (((t.owner=:user OR m.user IS NOT NULL) AND r.author=:user)
-                  OR (r.shush=0 AND (t.owner=:user OR m.user IS NOT NULL OR s.user IS NOT NULL)))
-           ORDER BY r.id DESC""",
-        {"user": user},
-    ).fetchall()
+    owned = {tin["id"]: tin for tin in rows("tins", owner=user)}
+    members = {record["tin"] for record in rows("members", user=user)}
+    guests = {record["tin"] for record in rows("shares", user=user)}
+    favorites = {record["recipe"] for record in rows("favorites", user=user)}
+    result = []
+    for tin_id in owned.keys() | members | guests:
+        tin = owned.get(tin_id) or row("tins", id=tin_id)
+        if not tin:
+            continue
+        for recipe in rows("recipes", tin=tin_id):
+            can_read, _ = recipe_permissions(
+                recipe, tin, user, member=tin_id in members, guest=tin_id in guests,
+            )
+            if can_read:
+                result.append({**recipe, "tin_name": tin["name"], "favorite": recipe["id"] in favorites})
+    return sorted(result, key=lambda recipe: (recipe.get("created_at", 0), recipe["id"]), reverse=True)
 
 
 @app.get("/")

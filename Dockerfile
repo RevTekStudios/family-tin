@@ -6,7 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 COPY requirements-cloud-run.txt requirements-firestore.txt requirements.txt ./
 RUN pip install --no-cache-dir -r requirements-cloud-run.txt
-COPY app.py firebase_auth.py firestore_store.py photo_store.py sqlite_store.py schema.sql ./
+COPY app.py firebase_auth.py firestore_store.py photo_store.py recipe_permissions.py sqlite_store.py schema.sql ./
 COPY static/ static/
 COPY templates/ templates/
 USER 65532:65532

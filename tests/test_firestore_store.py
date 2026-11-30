@@ -1,6 +1,29 @@
 import os
 import unittest
 from uuid import uuid4
+from recipe_permissions import recipe_permissions
+
+
+class RecipePermissionTests(unittest.TestCase):
+    def test_firestore_policy_matches_sqlite_access_predicate(self):
+        import itertools
+        import sqlite3
+        from contextlib import closing
+
+        with closing(sqlite3.connect(":memory:")) as connection:
+            for owner, member, guest, author, shush in itertools.product((0, 1), repeat=5):
+                expected = connection.execute(
+                    """SELECT ((:owner OR :member) AND :author)
+                       OR (NOT :shush AND (:owner OR :member OR :guest)),
+                       (:owner OR :member) AND :author""",
+                    dict(owner=owner, member=member, guest=guest, author=author, shush=shush),
+                ).fetchone()
+                recipe = {"tin": 1, "author": 1 if author else 2, "shush": shush}
+                tin = {"id": 1, "owner": 1 if owner else 2}
+                with self.subTest(owner=owner, member=member, guest=guest, author=author, shush=shush):
+                    self.assertEqual(recipe_permissions(recipe, tin, 1, member=bool(member), guest=bool(guest)),
+                                     expected)
+        self.assertEqual(recipe_permissions({"tin": 1}, None, 1), (False, False))
 
 
 @unittest.skipUnless(

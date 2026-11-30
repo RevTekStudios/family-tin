@@ -4,6 +4,7 @@
 !app.py
 !firebase_auth.py
 !photo_store.py
+!recipe_permissions.py
 !firestore_store.py
 !sqlite_store.py
 !schema.sql

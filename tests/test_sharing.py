@@ -429,6 +429,49 @@ class SharingTests(unittest.TestCase):
         with closing(sqlite3.connect(self.database_path)) as connection:
             self.assertEqual(connection.execute("SELECT length(data) FROM photos").fetchall(), [(0,), (0,)])
 
+    @unittest.skipUnless(
+        os.environ.get("FIRESTORE_EMULATOR_HOST") and os.environ.get("STORAGE_EMULATOR_HOST"),
+        "Start the Firestore and Storage emulators",
+    )
+    def test_runtime_import_preserves_recipe_permissions_and_keys(self):
+        from firestore_rehearsal import rehearse_runtime_import
+        from firestore_store import FirestoreStore
+        from recipe_permissions import recipe_permissions
+
+        public = self.add_recipe(self.owner, 1, "Shareable Cake")
+        private = self.add_recipe(self.owner, 1, "Private Pie", shush="on")
+        self.invite_guest(1)
+        family_id = 4
+        self.post(self.owner, "/settings/family", name="Family Tin")
+        self.invite_guest(family_id)
+        contribution = self.add_recipe(self.guest, family_id, "Family Bread")
+        copy = self.post(self.guest, f"{public}/copy").location
+        content = b"\x89PNG\r\n\x1a\nprivate photo fixture"
+        with closing(sqlite3.connect(self.database_path)) as connection, connection:
+            photo_id = connection.execute(
+                "INSERT INTO photos(recipe,mime,data) VALUES(?,?,?)",
+                (int(private.rsplit("/", 1)[1]), "image/png", content),
+            ).lastrowid
+
+        backend = rehearse_runtime_import(self.database_path)
+        cloud = FirestoreStore(backend)
+        self.assertTrue(backend.root.get().to_dict()["import_complete"])
+        for user_id, client in enumerate((self.owner, self.guest, self.other), 1):
+            for path in (public, private, contribution, copy):
+                recipe_id = int(path.rsplit("/", 1)[1])
+                recipe = cloud.find("recipes", id=recipe_id)[0]
+                tin = cloud.find("tins", id=recipe["tin"])[0]
+                key = {"tin": tin["id"], "user": user_id}
+                can_read, can_edit = recipe_permissions(
+                    recipe, tin, user_id, member=bool(cloud.find("members", **key)),
+                    guest=bool(cloud.find("shares", **key)),
+                )
+                with self.subTest(user=user_id, recipe=recipe_id):
+                    self.assertEqual(can_read, client.get(path).status_code == 200)
+                    self.assertEqual(can_edit, client.get(f"{path}/edit").status_code == 200)
+        photo = cloud.find("photos", id=photo_id)[0]
+        self.assertEqual(cloud.photo_data(photo), content)
+
     @unittest.skipUnless(os.environ.get("FIRESTORE_EMULATOR_HOST"), "Firestore emulator is not running")
     def test_firestore_round_trip_for_sharing_workflows(self):
         from firestore_rehearsal import TABLE_KEYS, copy_fixture, document_key
