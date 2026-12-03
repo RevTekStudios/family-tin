@@ -529,7 +529,21 @@ def home():
     family_tins = [tin for tin in tins if tin["kind"] == "family"]
     if tab == "family":
         member_tins = {item["tin"] for item in db().execute("SELECT tin FROM members WHERE user=?", (user,))}
+        owner_members = {}
+        for member in db().execute(
+            """SELECT m.tin,u.id,u.nickname FROM members m
+               JOIN tins t ON t.id=m.tin JOIN users u ON u.id=m.user
+               WHERE t.kind='family' AND t.owner=? AND u.id<>t.owner
+               ORDER BY u.nickname COLLATE NOCASE,u.id""", (user,),
+        ):
+            owner_members.setdefault(member["tin"], []).append(member)
+        offers = {offer["tin"]: offer for offer in db().execute(
+            """SELECT tr.tin,tr.recipient,u.nickname FROM transfers tr
+               JOIN tins t ON t.id=tr.tin JOIN users u ON u.id=tr.recipient
+               WHERE t.owner=? OR tr.recipient=?""", (user, user),
+        )}
         return render_template("home.html", tab=tab, family_tins=family_tins, member_tins=member_tins,
+                               owner_members=owner_members, offers=offers,
                                family_invitations=family_invitations, **invite_flags)
     recipes = visible_recipes(user)
     if source is not None:
@@ -773,11 +787,7 @@ def favorite(recipe_id):
 @signed_in
 def settings():
     user = g.user["id"]
-    owned = db().execute("SELECT * FROM tins WHERE owner=? ORDER BY id", (user,)).fetchall()
-    families = db().execute(
-        "SELECT t.* FROM tins t JOIN members m ON m.tin=t.id WHERE m.user=? AND t.owner<>?",
-        (user, user),
-    ).fetchall()
+    owned = db().execute("SELECT * FROM tins WHERE owner=? AND kind='personal' ORDER BY id", (user,)).fetchall()
     contacts = {
         t["id"]: db().execute(
             """SELECT u.id,u.nickname,u.email FROM users u
@@ -785,17 +795,9 @@ def settings():
                AND u.id<>? ORDER BY u.nickname""", (t["id"], t["id"], user),
         ).fetchall() for t in owned
     }
-    pending = db().execute(
-        "SELECT t.name,t.id FROM transfers p JOIN tins t ON t.id=p.tin WHERE p.recipient=?", (user,),
-    ).fetchall()
-    outgoing = db().execute(
-        """SELECT p.tin,u.nickname FROM transfers p JOIN tins t ON t.id=p.tin
-           JOIN users u ON u.id=p.recipient WHERE t.owner=?""", (user,),
-    ).fetchall()
     invitations = pending_invitations()
-    return render_template("settings.html", owned=owned, families=families, contacts=contacts,
+    return render_template("settings.html", owned=owned, contacts=contacts,
                            invitations=invitations, themes=THEMES,
-                           pending=pending, outgoing={p["tin"]: p["nickname"] for p in outgoing},
                            invite_link=session.pop("invite_link", None),
                            invite_delivery=session.pop("invite_delivery", None))
 
@@ -1016,6 +1018,8 @@ def remove_access(tin_id, user_id):
     )
     db().execute("DELETE FROM transfers WHERE tin=? AND recipient=?", (tin_id, user_id))
     db().commit()
+    if tin["kind"] == "family" and request.form.get("return_to_family") == "1":
+        return redirect(url_for("home", tab="family"))
     return redirect(url_for("settings"))
 
 
@@ -1047,6 +1051,8 @@ def transfer(tin_id):
         abort(400, "Choose a current member.")
     db().execute("INSERT OR REPLACE INTO transfers(tin,recipient) VALUES(?,?)", (tin_id, recipient))
     db().commit()
+    if request.form.get("return_to_family") == "1":
+        return redirect(url_for("home", tab="family"))
     return redirect(url_for("settings"))
 
 
@@ -1063,6 +1069,8 @@ def accept_transfer(tin_id):
     db().execute("UPDATE tins SET owner=? WHERE id=?", (user, tin_id))
     db().execute("DELETE FROM transfers WHERE tin=?", (tin_id,))
     db().commit()
+    if request.form.get("return_to_family") == "1":
+        return redirect(url_for("home", tab="family"))
     return redirect(url_for("settings"))
 
 

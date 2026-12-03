@@ -92,7 +92,16 @@ document.querySelectorAll('[data-open-dialog]').forEach(button => {
       dialog.querySelector('[data-invite-access]').textContent = button.dataset.inviteAccess;
     }
     form?.reset();
+    button.closest('dialog')?.close();
     dialog.showModal();
+  });
+});
+
+document.querySelector('[data-show-dialog]')?.showModal();
+
+document.querySelectorAll('form[data-confirm]').forEach(form => {
+  form.addEventListener('submit', event => {
+    if (!window.confirm(form.dataset.confirm)) event.preventDefault();
   });
 });
 

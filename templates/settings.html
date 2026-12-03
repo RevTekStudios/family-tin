@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from 'forms.html' import csrf, action, invite_access, invite_dialog, invite_link_panel, new_family_tin_dialog %}
+{% from 'forms.html' import csrf, action, invite_access, invite_dialog, invite_link_panel %}
 {% from 'phone_auth.html' import phone_auth with context %}
 {% block title %}Settings · The Family Tin{% endblock %}
 {% block body %}
@@ -52,8 +52,7 @@
 
 <section class="panel">
   <div class="settings-row settings-heading">
-    <h2>Tins</h2>
-    <button type="button" data-open-dialog="new-tin" aria-haspopup="dialog">+ New Family Tin</button>
+    <h2>Personal Tin</h2>
   </div>
   {% for tin in owned if tin.kind == 'personal' %}
   <div class="settings-row">
@@ -72,53 +71,9 @@
   {% endif %}
   {% endfor %}
 
-  {% set other_tins = owned | selectattr('kind', 'equalto', 'family') | list %}
-  {% if other_tins or families %}<h3>Family Tins</h3>{% endif %}
-  {% for tin in other_tins %}
-  <div class="settings-row">
-    <strong>{{ tin.name }}</strong>
-    <a class="button secondary" href="{{ url_for('home', source=tin.id) }}" aria-label="Open {{ tin.name }}">Open tin</a>
-  </div>
-  {% if contacts[tin.id] %}
-  <details class="tin-access"{% if tin.id in outgoing %} open{% endif %}>
-    <summary>Manage access to {{ tin.name }}</summary>
-    {% for person in contacts[tin.id] %}
-    <div class="person"><span>{{ person.nickname }}<small>{{ person.email }}</small></span>
-      {{ action(url_for('remove_access', tin_id=tin.id, user_id=person.id), 'Remove access') }}</div>
-    {% endfor %}
-    <form class="stack transfer" method="post" action="{{ url_for('transfer', tin_id=tin.id) }}">
-      {{ csrf() }}<label>Transfer ownership <select name="recipient" required>
-        <option value="">Choose a member</option>
-        {% for person in contacts[tin.id] %}<option value="{{ person.id }}">{{ person.nickname }} ({{ person.email }})</option>{% endfor %}
-      </select></label>
-      {% if tin.id in outgoing %}<small>Waiting for {{ outgoing[tin.id] }} to accept.</small>{% endif %}
-      <button class="secondary">Offer ownership</button>
-    </form>
-  </details>
-  {% endif %}
-  {% endfor %}
-  {% for item in pending %}
-  <div class="settings-row">
-    <div><strong>{{ item.name }}</strong><small>You’ve been offered ownership.</small></div>
-    {{ action(url_for('accept_transfer', tin_id=item.id), 'Accept ownership') }}
-  </div>
-  {% endfor %}
-  {% for tin in families %}
-  <div class="settings-row">
-    <strong>{{ tin.name }}</strong>
-    <a class="button secondary" href="{{ url_for('home', source=tin.id) }}" aria-label="Open {{ tin.name }}">Open tin</a>
-  </div>
-  <details class="tin-access">
-    <summary>Membership options</summary>
-    <p>Your contributions stay in this tin if you leave.</p>
-    {{ action(url_for('leave', tin_id=tin.id), 'Leave Tin', 'button-leave') }}
-  </details>
-  {% endfor %}
 </section>
 
 {{ invite_dialog() }}
-
-{{ new_family_tin_dialog() }}
 
 <section class="panel install-guide">
   <h2>Install Family Tin</h2>

@@ -64,12 +64,63 @@
     <strong>{{ tin.name }}</strong>
     <div class="family-tin-actions">
       <a class="button secondary" href="{{ url_for('home', source=tin.id) }}" aria-label="Open {{ tin.name }}">Open tin</a>
-      {% if tin.id in member_tins and tin.owner != g.user.id %}
-      <button type="button" class="button-leave" data-open-dialog="leave-family-{{ tin.id }}"
-              aria-haspopup="dialog" aria-label="Leave Tin: {{ tin.name }}">Leave Tin</button>
+      {% if tin.owner == g.user.id or tin.id in member_tins %}
+      <button type="button" class="button-quiet family-options-button" data-open-dialog="family-options-{{ tin.id }}"
+              aria-haspopup="dialog" aria-label="Options for {{ tin.name }}"><span aria-hidden="true">&#8942;</span></button>
       {% endif %}
     </div>
   </div>
+  {% if tin.owner == g.user.id or tin.id in member_tins %}
+  <dialog class="settings-dialog" id="family-options-{{ tin.id }}" aria-labelledby="family-options-title-{{ tin.id }}">
+    <div class="settings-row settings-heading">
+      <h2 id="family-options-title-{{ tin.id }}">{{ tin.name }} options</h2>
+      <button type="button" class="secondary icon-button" data-close-dialog aria-label="Close">&#215;</button>
+    </div>
+    <div class="family-tin-actions">
+      <a class="button secondary" href="{{ url_for('home', source=tin.id, view_family=1) }}">View Family</a>
+      <button type="button" class="button-soft" data-open-dialog="share-tin" aria-haspopup="dialog"
+        data-invite-action="{{ url_for('create_invite', tin_id=tin.id) }}"
+        data-invite-title="Invite family to {{ tin.name }}"
+        data-invite-access="{{ invite_access('family') }}">Invite Family</button>
+      {% if tin.owner != g.user.id %}
+      <button type="button" class="button-leave" data-open-dialog="leave-family-{{ tin.id }}"
+              aria-haspopup="dialog">Leave Tin</button>
+      {% endif %}
+    </div>
+    {% set offer = offers.get(tin.id) %}
+    {% if tin.owner == g.user.id and owner_members.get(tin.id) %}
+    <h3>Manage access</h3>
+    {% for person in owner_members[tin.id] %}
+    <div class="settings-row">
+      <span>{{ person.nickname }}</span>
+      <form method="post" action="{{ url_for('remove_access', tin_id=tin.id, user_id=person.id) }}"
+            data-confirm="Remove {{ person.nickname }} from {{ tin.name }}? Their contributions will stay in the tin.">
+        {{ csrf() }}
+        <input type="hidden" name="return_to_family" value="1">
+        <button class="button-leave">Remove access</button>
+      </form>
+    </div>
+    {% endfor %}
+    <form class="stack" method="post" action="{{ url_for('transfer', tin_id=tin.id) }}">
+      {{ csrf() }}
+      <input type="hidden" name="return_to_family" value="1">
+      <label>Transfer ownership <select name="recipient" required>
+        <option value="">Choose a member</option>
+        {% for person in owner_members[tin.id] %}<option value="{{ person.id }}">{{ person.nickname }}</option>{% endfor %}
+      </select></label>
+      {% if offer %}<small>Waiting for {{ offer.nickname }} to accept.</small>{% endif %}
+      <button class="secondary">Offer ownership</button>
+    </form>
+    {% elif offer and offer.recipient == g.user.id %}
+    <form method="post" action="{{ url_for('accept_transfer', tin_id=tin.id) }}">
+      {{ csrf() }}
+      <input type="hidden" name="return_to_family" value="1">
+      <p>You have been offered ownership of this tin.</p>
+      <button>Accept ownership</button>
+    </form>
+    {% endif %}
+  </dialog>
+  {% endif %}
   {% if tin.id in member_tins and tin.owner != g.user.id %}
   <dialog class="settings-dialog" id="leave-family-{{ tin.id }}" aria-labelledby="leave-family-title-{{ tin.id }}">
     <h2 id="leave-family-title-{{ tin.id }}">Leave {{ tin.name }}?</h2>
@@ -87,6 +138,7 @@
   {% endfor %}
 </section>
 {{ new_family_tin_dialog(true) }}
+{{ invite_dialog(true) }}
 {% else %}
 {% if family_tin %}
 <div class="settings-row family-tin-heading">
@@ -102,7 +154,7 @@
   </div>
 </div>
 {% if family_roster %}
-<dialog class="settings-dialog" id="view-family" aria-labelledby="view-family-title">
+<dialog class="settings-dialog" id="view-family"{% if request.args.get('view_family') == '1' %} data-show-dialog{% endif %} aria-labelledby="view-family-title">
   <div class="settings-row settings-heading">
     <h2 id="view-family-title">{{ family_tin.name }} members</h2>
     <button type="button" class="secondary icon-button" data-close-dialog aria-label="Close">&#215;</button>

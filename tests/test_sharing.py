@@ -206,7 +206,15 @@ class SharingTests(unittest.TestCase):
         self.assertEqual(self.owner.get(f"{guest_recipe}/edit").status_code, 403)
         self.assertEqual(self.guest.get(f"{owner_recipe}/edit").status_code, 403)
         self.assertEqual(self.post(self.owner, "/settings/tin/4/leave").status_code, 403)
-        self.assertEqual(self.post(self.owner, "/settings/tin/4/transfer", recipient=2).location, "/settings")
+        options = self.owner.get("/?tab=family").text
+        self.assertIn('aria-label="Options for Sunday Tin"', options)
+        self.assertIn("Remove access", options)
+        self.assertIn("Offer ownership", options)
+        self.assertNotIn("Offer ownership", self.owner.get("/settings").text)
+        self.assertEqual(self.post(self.owner, "/settings/tin/4/transfer", recipient=2,
+                                   return_to_family="1").location, "/?tab=family")
+        self.assertIn("Accept ownership", self.guest.get("/?tab=family").text)
+        self.assertNotIn("Accept ownership", self.guest.get("/settings").text)
         self.assertEqual(self.post(self.other, "/settings/tin/4/accept").status_code, 403)
         self.assertEqual(self.post(self.guest, "/settings/tin/4/accept").location, "/settings")
         families = self.owner.get("/?tab=family").text
