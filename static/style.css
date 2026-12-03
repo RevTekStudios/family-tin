@@ -97,6 +97,14 @@ button, .button {
   border: 1px solid var(--accent); border-radius: 9px; cursor: pointer; text-decoration: none;
 }
 .secondary { background: var(--sage); color: var(--ink); border-color: var(--secondary-border); }
+.button-quiet { background: #fffaf0; color: var(--ink); border-color: #a8804d; }
+.button-soft {
+  background: var(--cream);
+  background: color-mix(in srgb, var(--accent) 11%, var(--cream));
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.button-leave { background: #f5e2d4; color: #633a31; border-color: #a37665; }
 .full { display: flex; width: 100%; font-size: 1.15rem; }
 .stack { display: grid; gap: 12px; }
 label { display: grid; gap: 4px; }

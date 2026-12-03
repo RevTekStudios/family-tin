@@ -57,7 +57,7 @@
 <section class="panel family-tins-panel">
   <div class="settings-row settings-heading">
     <h2>Family Tins</h2>
-    <button type="button" class="secondary" data-open-dialog="new-tin" aria-haspopup="dialog">+ New Family Tin</button>
+    <button type="button" class="button-soft" data-open-dialog="new-tin" aria-haspopup="dialog">+ New Family Tin</button>
   </div>
   {% for tin in family_tins %}
   <div class="settings-row">
@@ -65,8 +65,8 @@
     <div class="family-tin-actions">
       <a class="button secondary" href="{{ url_for('home', source=tin.id) }}" aria-label="Open {{ tin.name }}">Open tin</a>
       {% if tin.id in member_tins and tin.owner != g.user.id %}
-      <button type="button" class="secondary" data-open-dialog="leave-family-{{ tin.id }}"
-              aria-haspopup="dialog" aria-label="Leave Family: {{ tin.name }}">Leave Family</button>
+      <button type="button" class="button-leave" data-open-dialog="leave-family-{{ tin.id }}"
+              aria-haspopup="dialog" aria-label="Leave Tin: {{ tin.name }}">Leave Tin</button>
       {% endif %}
     </div>
   </div>
@@ -78,7 +78,7 @@
       {{ csrf() }}
       <input type="hidden" name="return_to_family" value="1">
       <button type="button" class="secondary" data-close-dialog autofocus>Cancel</button>
-      <button type="submit">Leave Family</button>
+      <button type="submit">Leave Tin</button>
     </form>
   </dialog>
   {% endif %}
@@ -95,7 +95,7 @@
     {% if family_roster %}
     <button type="button" class="secondary" data-open-dialog="view-family" aria-haspopup="dialog">View Family</button>
     {% endif %}
-    <button type="button" class="secondary" data-open-dialog="share-tin" aria-haspopup="dialog"
+    <button type="button" class="button-soft" data-open-dialog="share-tin" aria-haspopup="dialog"
       data-invite-action="{{ url_for('create_invite', tin_id=family_tin.id) }}"
       data-invite-title="Invite family to {{ family_tin.name }}"
       data-invite-access="{{ invite_access('family') }}">Invite Family</button>
@@ -128,7 +128,7 @@
 {{ invite_link_panel(invite_link, invite_delivery) }}
 {% endif %}
 <div class="recipe-toolbar">
-  {% if tab in ('all', 'favorites') %}<button type="button" class="secondary" data-open-dialog="recipe-search" aria-haspopup="dialog">Search</button>{% endif %}
+  {% if tab in ('all', 'favorites') %}<button type="button" class="button-quiet" data-open-dialog="recipe-search" aria-haspopup="dialog">Search</button>{% endif %}
   {% if tab == 'all' %}
   <form method="get" action="{{ url_for('home') }}">
     <input type="hidden" name="tab" value="{{ tab }}">

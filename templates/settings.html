@@ -111,7 +111,7 @@
   <details class="tin-access">
     <summary>Membership options</summary>
     <p>Your contributions stay in this tin if you leave.</p>
-    {{ action(url_for('leave', tin_id=tin.id), 'Leave Family Tin') }}
+    {{ action(url_for('leave', tin_id=tin.id), 'Leave Tin', 'button-leave') }}
   </details>
   {% endfor %}
 </section>
