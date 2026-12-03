@@ -26,6 +26,7 @@
 <div data-recipe-tab-content>
 {% if tab == 'collections' %}
 <div class="recipe-toolbar">
+  <p class="collection-hint">Group your saved and shared recipes by theme or occasion.</p>
   <button type="button" class="button-soft" data-open-dialog="new-collection" aria-haspopup="dialog">+ New Collection</button>
 </div>
 <dialog class="settings-dialog" id="new-collection" aria-labelledby="new-collection-title">
@@ -43,7 +44,7 @@
 {% for collection in collections %}
   <article class="recipe-card"><h2><a href="{{ url_for('collection_page', collection_id=collection.id) }}">{{ collection.name }}</a></h2></article>
 {% else %}
-  <p class="empty">Create a collection to group recipes from your tins and shared tins.</p>
+  <p class="empty">No collections yet.</p>
 {% endfor %}
 </div>
 {% elif tab == 'family' %}
