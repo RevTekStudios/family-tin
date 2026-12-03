@@ -519,7 +519,7 @@ def home():
         return render_template("home.html", tab=tab, collections=collections,
                                **invite_flags)
     query = request.args.get("q", "").strip()[:200]
-    source = request.args.get("source", type=int)
+    source = request.args.get("source", type=int) if tab == "all" else None
     tins = db().execute(
         """SELECT * FROM tins
            WHERE owner=? OR id IN(SELECT tin FROM members WHERE user=?)

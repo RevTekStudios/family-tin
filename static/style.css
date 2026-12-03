@@ -251,7 +251,9 @@ fieldset, .panel { border: 1px solid #b59569; border-radius: 9px; padding: 13px;
 .settings-dialog::backdrop { background: #35292380; }
 legend { padding: 0 5px; }
 small { display: block; }
-.recipe-filters { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px; align-items: center; }
+.recipe-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
+.recipe-toolbar form { flex: 1; min-width: 0; }
+.recipe-toolbar .button { flex: none; padding-inline: 11px; white-space: nowrap; }
 .tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; margin: 13px 0 9px; }
 .tabs a {
   min-height: 44px; display: grid; place-items: center; text-align: center;
