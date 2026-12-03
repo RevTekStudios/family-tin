@@ -76,6 +76,21 @@ class SharingTests(unittest.TestCase):
         self.assertEqual(self.post(self.guest, accept_path).location, f"/?source={tin}")
         self.assertFalse(self.guest.get("/settings/invitations/status").json["pending"])
 
+    def test_account_deletion_request_is_discoverable_without_sign_in(self):
+        settings = self.owner.get("/settings").text
+        self.assertIn('href="/account-deletion">Delete account</a>', settings)
+        visitor = self.app.test_client()
+        privacy = visitor.get("/privacy")
+        self.addCleanup(privacy.close)
+        self.assertEqual(privacy.status_code, 200)
+        self.assertIn('href="/account-deletion"', privacy.text)
+        request_page = visitor.get("/account-deletion")
+        self.addCleanup(request_page.close)
+        self.assertEqual(request_page.status_code, 200)
+        self.assertNotIn("Set-Cookie", request_page.headers)
+        self.assertIn("mailto:support@revtekstudios.app?", request_page.text)
+        self.assertEqual(self.owner.get("/settings").status_code, 200)
+
     def test_personal_sharing_keeps_shush_recipes_private(self):
         shared = self.add_recipe(self.owner, 1, "Shared Biscuits")
         private = self.add_recipe(self.owner, 1, "Secret Pie", shush="on")

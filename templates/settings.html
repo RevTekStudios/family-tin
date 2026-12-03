@@ -30,6 +30,10 @@
     </button>
   </form>
   <small class="profile-email">{{ g.user.email }}</small>
+  <div class="settings-row">
+    <a href="{{ url_for('account_deletion_request') }}">Delete account</a>
+    <small>Request account and data deletion by email.</small>
+  </div>
   {% if config.GOOGLE_SIGN_IN %}{{ phone_auth(true) }}{% endif %}
 </section>
 
