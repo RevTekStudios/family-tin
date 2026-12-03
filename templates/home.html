@@ -25,14 +25,20 @@
 </nav>
 <div data-recipe-tab-content>
 {% if tab == 'collections' %}
-<details class="panel collection-create">
-  <summary>+ New Collection</summary>
+<div class="recipe-toolbar">
+  <button type="button" class="button-soft" data-open-dialog="new-collection" aria-haspopup="dialog">+ New Collection</button>
+</div>
+<dialog class="settings-dialog" id="new-collection" aria-labelledby="new-collection-title">
+  <div class="settings-row settings-heading">
+    <h2 id="new-collection-title">New Collection</h2>
+    <button type="button" class="secondary icon-button" data-close-dialog aria-label="Close">&#215;</button>
+  </div>
   <form class="settings-field" method="post" action="{{ url_for('new_collection') }}">
     {{ csrf() }}
-    <label>Collection name <input name="name" required maxlength="80"></label>
+    <label>Collection name <input name="name" required maxlength="80" autofocus></label>
     <button>Create</button>
   </form>
-</details>
+</dialog>
 <div class="recipe-list">
 {% for collection in collections %}
   <article class="recipe-card"><h2><a href="{{ url_for('collection_page', collection_id=collection.id) }}">{{ collection.name }}</a></h2></article>
@@ -194,7 +200,7 @@
   {% endif %}
   <a class="button" href="{{ url_for('new_recipe', tin=family_tin.id if family_tin else none) }}">+ Add Recipe</a>
 </div>
-<div class="recipe-list{% if tab == 'all' %} recipe-list-compact{% endif %}">
+<div class="recipe-list recipe-list-compact">
 {% for recipe in recipes %}
   <article class="recipe-card">
     <div><h2><a href="{{ url_for('recipe_page', recipe_id=recipe.id) }}">{{ recipe.name }}</a></h2>
