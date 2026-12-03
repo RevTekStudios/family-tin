@@ -520,10 +520,10 @@ def home():
         ).fetchall()
         if family_roster:
             family_pending = db().execute(
-                """SELECT DISTINCT i.email FROM invites i
+                """SELECT i.email, MAX(i.token) AS token FROM invites i
                    LEFT JOIN invite_senders s ON s.token=i.token
                    WHERE i.tin=? AND i.expires>=? AND (?=? OR s.user=?)
-                   ORDER BY i.email COLLATE NOCASE""",
+                   GROUP BY i.email ORDER BY i.email COLLATE NOCASE""",
                 (family_tin["id"], int(time.time()), family_tin["owner"], user, user),
             ).fetchall()
     return render_template("home.html", recipes=recipes, tins=tins, query=query, tab=tab,
@@ -838,6 +838,33 @@ def create_invite(tin_id):
     channel = request.form.get("channel", "email")
     if channel not in ("email", "text"):
         abort(400, "Choose email or text.")
+    destination = url_for("home", source=tin_id) if (
+        tin["kind"] == "family" and request.form.get("return_to_tin") == "1"
+    ) else url_for("settings")
+    return send_invitation(tin_id, email, channel, destination)
+
+
+@app.post("/settings/tin/<int:tin_id>/invite/<digest>/resend")
+@signed_in
+def resend_invite(tin_id, digest):
+    tin = tin_access(tin_id)
+    user = g.user["id"]
+    if not tin or tin["kind"] != "family" or (tin["owner"] != user and tin["member"] is None):
+        abort(403)
+    invitation = one(
+        """SELECT i.email FROM invites i LEFT JOIN invite_senders s ON s.token=i.token
+           WHERE i.tin=? AND i.token=? AND i.expires>=? AND (?=? OR s.user=?)""",
+        tin_id, digest, int(time.time()), tin["owner"], user, user,
+    )
+    destination = url_for("home", source=tin_id)
+    if not invitation:
+        flash("That invitation is no longer available to resend.")
+        return redirect(destination)
+    return send_invitation(tin_id, invitation["email"], "email", destination)
+
+
+def send_invitation(tin_id, email, channel, destination):
+    user = g.user["id"]
     email_key = os.environ.get("FAMILY_TIN_RESEND_API_KEY") if channel == "email" else None
     if email_key and one(
         """SELECT COUNT(*) AS recent FROM invites i JOIN invite_senders s ON s.token=i.token
@@ -854,9 +881,6 @@ def create_invite(tin_id):
                                     _scheme="https" if app.config["SESSION_COOKIE_SECURE"] else None)
     message = ("You're invited to The Family Tin. Sign in or create an account using "
                f"{email} to join.\n\n{session['invite_link']}")
-    destination = url_for("home", source=tin_id) if (
-        tin["kind"] == "family" and request.form.get("return_to_tin") == "1"
-    ) else url_for("settings")
     if email_key:
         public_link = "https://familytin.revtekstudios.app" + url_for("invite", token=token)
         delivery_request = Request("https://api.resend.com/emails", data=json.dumps({

@@ -246,7 +246,7 @@ class SharingTests(unittest.TestCase):
         self.assertIn("Copy invite link", confirmation)
         self.assertIn('href="mailto:new@example.com?', confirmation)
         self.assertIn("Email invite", confirmation)
-        self.assertIn("<span>new@example.com</span><small>Pending</small>", confirmation)
+        self.assertIn('<span>new@example.com</span><small class="pending-invite-status">Pending</small>', confirmation)
         self.assertIn("Pending invitations", self.owner.get("/?source=4").text)
         self.assertNotIn("new@example.com", self.other.get("/?source=4").text)
         link = re.search(r'class="invite-link" value="http://localhost(/invite/[^"]+)"', confirmation)[1]
@@ -302,6 +302,16 @@ class SharingTests(unittest.TestCase):
             self.assertIn("https://familytin.revtekstudios.app/invite/", payload["text"])
             self.assertIn("Invitation emailed", sent.text)
             self.assertNotIn("mailto:", sent.text)
+            roster = self.owner.get("/?source=4").text
+            resend_path = re.search(r'action="(/settings/tin/4/invite/[^"]+/resend)"', roster)[1]
+            self.assertEqual(self.post(self.other, resend_path).status_code, 403)
+            with patch.dict(route.__globals__, urlopen=send):
+                resent = self.post(self.owner, resend_path)
+            self.assertIn("Invitation emailed", self.owner.get(resent.location).text)
+            replacement = json.loads(send.call_args.args[0].data)
+            self.assertEqual(replacement["to"], payload["to"])
+            self.assertNotEqual(replacement["text"], payload["text"])
+            self.assertEqual(self.owner.get("/?source=4").text.count("<span>guest@example.com</span>"), 1)
 
             def fail(*_args, **_kwargs):
                 raise OSError("simulated unavailable provider")

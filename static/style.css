@@ -129,6 +129,7 @@ fieldset, .panel { border: 1px solid #b59569; border-radius: 9px; padding: 13px;
 .family-tin-heading { flex-wrap: wrap; margin-block: 12px; }
 .family-tin-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .family-roster { list-style: none; margin: 12px 0 0; padding: 0; }
+.pending-invite-status { display: block; }
 .family-roster li {
   display: flex;
   justify-content: space-between;

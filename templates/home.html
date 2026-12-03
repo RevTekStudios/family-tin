@@ -110,7 +110,9 @@
   <h3>Pending invitations</h3>
   <ul class="family-roster">
     {% for invitation in family_pending %}
-    <li><span>{{ invitation.email }}</span><small>Pending</small></li>
+    <li><div><span>{{ invitation.email }}</span><small class="pending-invite-status">Pending</small></div>
+      {{ action(url_for('resend_invite', tin_id=family_tin.id, digest=invitation.token), 'Resend') }}
+    </li>
     {% endfor %}
   </ul>
   {% endif %}
