@@ -8,6 +8,7 @@ import time
 from contextlib import closing
 from functools import wraps
 from pathlib import Path
+from urllib.parse import quote, urlencode
 
 from flask import (Flask, Response, abort, flash, g, redirect, render_template,
                    request, session, url_for)
@@ -473,6 +474,9 @@ def visible_recipes(user):
 def home():
     user = g.user["id"]
     tab = request.args.get("tab", "all")
+    invitations = pending_invitations()
+    family_invitations = [invitation for invitation in invitations if invitation["kind"] == "family"]
+    invite_flags = {"has_invites": bool(invitations), "has_family_invites": bool(family_invitations)}
     if tab == "collections":
         legacy_name = request.args.get("collection", "").strip()[:80]
         if legacy_name:
@@ -483,7 +487,7 @@ def home():
             "SELECT id,name FROM collections WHERE owner=? ORDER BY name", (user,),
         ).fetchall()
         return render_template("home.html", tab=tab, collections=collections,
-                               has_invites=has_pending_invites())
+                               **invite_flags)
     query = request.args.get("q", "").strip()[:200]
     source = request.args.get("source", type=int)
     tins = db().execute(
@@ -495,7 +499,7 @@ def home():
     family_tins = [tin for tin in tins if tin["kind"] == "family"]
     if tab == "family":
         return render_template("home.html", tab=tab, family_tins=family_tins,
-                               has_invites=has_pending_invites())
+                               family_invitations=family_invitations, **invite_flags)
     recipes = visible_recipes(user)
     if source is not None:
         recipes = [r for r in recipes if r["tin"] == source]
@@ -503,9 +507,19 @@ def home():
                and query.casefold() in " ".join(r[k] for k in ("name", "origin", "ingredients", "collection")).casefold()]
     selected = next((tin for tin in tins if tin["id"] == source), None)
     family_tin = selected if selected and selected["kind"] == "family" else None
+    family_roster = []
+    if family_tin:
+        family_roster = db().execute(
+            """SELECT u.nickname, u.id=t.owner AS is_owner
+               FROM tins t JOIN users u ON u.id=t.owner OR u.id IN(SELECT user FROM members WHERE tin=t.id)
+               WHERE t.id=? AND (t.owner=? OR EXISTS(SELECT 1 FROM members WHERE tin=t.id AND user=?))
+               ORDER BY is_owner DESC, u.nickname COLLATE NOCASE, u.id""",
+            (family_tin["id"], user, user),
+        ).fetchall()
     return render_template("home.html", recipes=recipes, tins=tins, query=query, tab=tab,
-                           has_invites=has_pending_invites(), source=source, family_tin=family_tin,
-                           invite_link=session.pop("invite_link", None) if family_tin else None)
+                           source=source, family_tin=family_tin, family_roster=family_roster, **invite_flags,
+                           invite_link=session.pop("invite_link", None) if family_tin else None,
+                           invite_delivery=session.pop("invite_delivery", None) if family_tin else None)
 
 
 @app.post("/collections/new")
@@ -737,21 +751,12 @@ def settings():
         """SELECT p.tin,u.nickname FROM transfers p JOIN tins t ON t.id=p.tin
            JOIN users u ON u.id=p.recipient WHERE t.owner=?""", (user,),
     ).fetchall()
-    invitations = db().execute(
-        """WITH ranked AS (
-             SELECT i.token,i.tin,ROW_NUMBER() OVER(PARTITION BY i.tin ORDER BY i.expires DESC,i.token) AS rank
-             FROM invites i WHERE i.email=? AND i.expires>=?
-           )
-           SELECT i.token,t.name,t.kind,u.nickname
-           FROM ranked i JOIN tins t ON t.id=i.tin
-           LEFT JOIN invite_senders s ON s.token=i.token
-           JOIN users u ON u.id=COALESCE(s.user,t.owner) WHERE i.rank=1 ORDER BY t.name""",
-        (g.user["email"], int(time.time())),
-    ).fetchall()
+    invitations = pending_invitations()
     return render_template("settings.html", owned=owned, families=families, contacts=contacts,
                            invitations=invitations, themes=THEMES,
                            pending=pending, outgoing={p["tin"]: p["nickname"] for p in outgoing},
-                           invite_link=session.pop("invite_link", None))
+                           invite_link=session.pop("invite_link", None),
+                           invite_delivery=session.pop("invite_delivery", None))
 
 
 @app.post("/settings/appearance")
@@ -819,6 +824,9 @@ def create_invite(tin_id):
     email = email_address()
     if email == g.user["email"]:
         abort(400, "Enter the recipient’s email address.")
+    channel = request.form.get("channel", "email")
+    if channel not in ("email", "text"):
+        abort(400, "Choose email or text.")
     token = secrets.token_urlsafe(32)
     digest = hashlib.sha256(token.encode()).hexdigest()
     db().execute("INSERT INTO invites VALUES(?,?,?,?)", (digest, tin_id, email, int(time.time()) + 7 * 86400))
@@ -826,21 +834,41 @@ def create_invite(tin_id):
     db().commit()
     session["invite_link"] = url_for("invite", token=token, _external=True,
                                     _scheme="https" if app.config["SESSION_COOKIE_SECURE"] else None)
-    flash("Invitation ready.")
+    message = ("You're invited to The Family Tin. Sign in or create an account using "
+               f"{email} to join.\n\n{session['invite_link']}")
+    if channel == "email":
+        draft = "mailto:" + quote(email, safe="@") + "?" + urlencode({
+            "subject": "You're invited to The Family Tin", "body": message,
+        }, quote_via=quote)
+    else:
+        draft = "sms:?" + urlencode({"body": message}, quote_via=quote)
+    session["invite_delivery"] = {"channel": channel, "draft": draft,
+                                  "message": message if channel == "text" else ""}
     if tin["kind"] == "family" and request.form.get("return_to_tin") == "1":
         return redirect(url_for("home", source=tin_id))
     return redirect(url_for("settings"))
 
 
-def has_pending_invites():
-    return one("SELECT 1 FROM invites WHERE email=? AND expires>=? LIMIT 1",
-               g.user["email"], int(time.time())) is not None
+def pending_invitations():
+    return db().execute(
+        """WITH ranked AS (
+             SELECT i.token,i.tin,ROW_NUMBER() OVER(PARTITION BY i.tin ORDER BY i.expires DESC,i.token) AS rank
+             FROM invites i WHERE i.email=? AND i.expires>=?
+           )
+           SELECT i.token,t.name,t.kind,u.nickname
+           FROM ranked i JOIN tins t ON t.id=i.tin
+           LEFT JOIN invite_senders s ON s.token=i.token
+           JOIN users u ON u.id=COALESCE(s.user,t.owner) WHERE i.rank=1 ORDER BY t.name""",
+        (g.user["email"], int(time.time())),
+    ).fetchall()
 
 
 @app.get("/settings/invitations/status")
 @signed_in
 def invitation_status():
-    return {"pending": has_pending_invites()}
+    invitations = pending_invitations()
+    return {"pending": bool(invitations),
+            "family_pending": any(invitation["kind"] == "family" for invitation in invitations)}
 
 
 def accept_invitation(invitation):

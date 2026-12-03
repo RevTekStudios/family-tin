@@ -15,20 +15,33 @@
   <form class="settings-field" method="post">
     {{ csrf() }}
     {% if return_to_tin %}<input type="hidden" name="return_to_tin" value="1">{% endif %}
-    <label>Email address <input name="email" type="email" required maxlength="254" autofocus></label>
-    <button>Create invite</button>
+    <label>Send invitation by
+      <select name="channel" autofocus>
+        <option value="email">Email</option>
+        <option value="text">Text message</option>
+      </select>
+    </label>
+    <label>Recipient's email <input name="email" type="email" required maxlength="254"
+           aria-describedby="invite-email-hint"></label>
+    <small id="invite-email-hint">They'll use this address to sign in or create an account, even if you invite them by text.</small>
+    <button>Prepare invitation</button>
   </form>
 </dialog>
 {% endmacro %}
-{% macro invite_link_panel(invite_link) %}
+{% macro invite_link_panel(invite_link, invite_delivery) %}
 {% if invite_link %}
 <section class="panel">
-  <h2>Invite link</h2>
-  <label>Share this link so your family member can sign in or create an account. It expires in 7 days.
-    <input class="invite-link" value="{{ invite_link }}" readonly>
-  </label>
-  <button class="secondary" type="button" data-copy>Copy invite link</button>
-  <button class="secondary" type="button" data-share-invite hidden>Share link</button>
+  <h2>Invitation ready</h2>
+  {% if invite_delivery %}
+  {% set text_invite = invite_delivery.channel == 'text' %}
+  <p>{{ 'Choose Messages and select your recipient.' if text_invite else 'Review and send the prefilled message in your email app.' }} The invitation expires in 7 days.</p>
+  <a class="button" href="{{ invite_delivery.draft }}"{% if text_invite %} data-text-invite="{{ invite_delivery.message }}"{% endif %}>{{ 'Text invite' if text_invite else 'Email invite' }}</a>
+  {% endif %}
+  <details>
+    <summary>Copy invite link instead</summary>
+    <label>Invite link <input class="invite-link" value="{{ invite_link }}" readonly></label>
+    <button class="secondary" type="button" data-copy>Copy invite link</button>
+  </details>
   <div role="status" id="copy-status"></div>
 </section>
 {% endif %}

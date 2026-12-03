@@ -91,7 +91,7 @@ document.querySelectorAll('[data-open-dialog]').forEach(button => {
       dialog.querySelector('h2').textContent = button.dataset.inviteTitle;
       dialog.querySelector('[data-invite-access]').textContent = button.dataset.inviteAccess;
     }
-    form.reset();
+    form?.reset();
     dialog.showModal();
   });
 });
@@ -101,6 +101,7 @@ document.querySelectorAll('[data-close-dialog]').forEach(button => {
 });
 
 const settingsLink = document.querySelector('[data-invite-status]');
+const familyInviteBadge = document.querySelector('[data-family-invite-tab] .family-invite-badge');
 if (settingsLink) {
   const refreshInviteDot = async () => {
     if (document.hidden) return;
@@ -109,7 +110,8 @@ if (settingsLink) {
       const response = await fetch(settingsLink.dataset.inviteStatus, { redirect: 'manual' });
       if (!response.ok) return;
 
-      const { pending } = await response.json();
+      const { pending, family_pending } = await response.json();
+      if (familyInviteBadge) familyInviteBadge.hidden = !family_pending;
       settingsLink.querySelector('.invite-dot').hidden = !pending;
       settingsLink.setAttribute('aria-label', pending ? 'Settings, pending invitations' : 'Settings');
     } catch {
@@ -132,16 +134,14 @@ document.querySelector('[data-copy]')?.addEventListener('click', async () => {
   }
 });
 
-const shareInvite = document.querySelector('[data-share-invite]');
-if (shareInvite && typeof navigator.share === 'function') {
-  shareInvite.hidden = false;
-  shareInvite.addEventListener('click', async () => {
+const textInvite = document.querySelector('[data-text-invite]');
+if (textInvite && typeof navigator.share === 'function') {
+  textInvite.addEventListener('click', async event => {
+    event.preventDefault();
     try {
-      await navigator.share({ title: 'Family Tin invitation', url: document.querySelector('.invite-link').value });
+      await navigator.share({ text: textInvite.dataset.textInvite });
     } catch (error) {
-      if (error.name !== 'AbortError') {
-        document.querySelector('#copy-status').textContent = 'Use Copy invite link to share the invitation.';
-      }
+      if (error.name !== 'AbortError') location.assign(textInvite.href);
     }
   });
 }

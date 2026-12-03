@@ -126,7 +126,17 @@ fieldset, .panel { border: 1px solid #b59569; border-radius: 9px; padding: 13px;
 .settings-row > button, .settings-row > form { flex-shrink: 0; }
 .settings-heading h2 { margin: 0; }
 .family-tin-heading h2 { margin: 0; min-width: 0; }
-.family-tin-heading { margin-block: 12px; }
+.family-tin-heading { flex-wrap: wrap; margin-block: 12px; }
+.family-tin-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.family-roster { list-style: none; margin: 12px 0 0; padding: 0; }
+.family-roster li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 8px;
+  border-top: 1px solid #b59569;
+  overflow-wrap: anywhere;
+}
 [data-share-invite][hidden] { display: none; }
 .settings-row + .settings-row { border-top: 1px solid #b59569; padding-top: 8px; }
 .settings-row:last-child { margin-bottom: 0; }
@@ -248,6 +258,18 @@ small { display: block; }
   border-radius: 12px 12px 2px 2px; text-decoration: none; font-size: clamp(.75rem, 3vw, 1.05rem);
 }
 .tabs [aria-current] { background: var(--accent); color: white; }
+.tabs a:has(.family-invite-badge:not([hidden])) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.family-invite-badge:not([hidden]) {
+  display: block;
+  width: fit-content;
+  margin: 2px auto 0;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--cream);
+  color: var(--accent);
+  font-size: .72rem;
+  font-weight: 700;
+}
 .recipe-list { display: grid; gap: 10px; margin-top: 12px; }
 .collection-create { background: #fff3d8; }
 .collection-create > summary { font-weight: bold; }

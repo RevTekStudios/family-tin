@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from 'forms.html' import csrf, invite_access, invite_dialog, invite_link_panel, new_family_tin_dialog %}
+{% from 'forms.html' import csrf, action, invite_access, invite_dialog, invite_link_panel, new_family_tin_dialog %}
 {% block before_styles %}<script src="{{ url_for('static', filename='tab-entry.js') }}"></script>{% endblock %}
 {% block body %}
 <h1 class="visually-hidden">The Family Tin</h1>
@@ -32,7 +32,7 @@
 {% endif %}
 <nav class="tabs" aria-label="Recipes" data-recipe-tabs>
   {% for key,label in [('all','All Recipes'),('favorites','Favorites'),('family','Family Tins'),('collections','Collections')] %}
-  <a href="{{ url_for('home', tab=key, q=query|default(none), source=source|default(none)) if key in ('all', 'favorites') else url_for('home', tab=key) }}" {% if tab==key %}aria-current="page"{% endif %}>{{ label }}</a>
+  <a href="{{ url_for('home', tab=key, q=query|default(none), source=source|default(none)) if key in ('all', 'favorites') else url_for('home', tab=key) }}" {% if tab==key %}aria-current="page"{% endif %}{% if key == 'family' %} data-family-invite-tab{% endif %}>{{ label }}{% if key == 'family' %}<span class="family-invite-badge"{% if not has_family_invites %} hidden{% endif %}>Invite</span>{% endif %}</a>
   {% endfor %}
 </nav>
 <div data-recipe-tab-content>
@@ -53,6 +53,19 @@
 {% endfor %}
 </div>
 {% elif tab == 'family' %}
+{% if family_invitations %}
+<section class="panel">
+  <h2>Family Tin invitations</h2>
+  {% for invitation in family_invitations %}
+  <div class="settings-row">
+    <div><strong>{{ invitation.name }}</strong>
+      <small>Invited by {{ invitation.nickname }}</small>
+    </div>
+    {{ action(url_for('accept_inbox_invite', digest=invitation.token), 'Join tin') }}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
 <section class="panel">
   <div class="settings-row settings-heading">
     <h2>Family Tins</h2>
@@ -72,13 +85,31 @@
 {% if family_tin %}
 <div class="settings-row family-tin-heading">
   <h2>{{ family_tin.name }}</h2>
-  <button type="button" class="secondary" data-open-dialog="share-tin" aria-haspopup="dialog"
-    data-invite-action="{{ url_for('create_invite', tin_id=family_tin.id) }}"
-    data-invite-title="Invite family to {{ family_tin.name }}"
-    data-invite-access="{{ invite_access('family') }}">Invite family</button>
+  <div class="family-tin-actions">
+    {% if family_roster %}
+    <button type="button" class="secondary" data-open-dialog="view-family" aria-haspopup="dialog">View Family</button>
+    {% endif %}
+    <button type="button" class="secondary" data-open-dialog="share-tin" aria-haspopup="dialog"
+      data-invite-action="{{ url_for('create_invite', tin_id=family_tin.id) }}"
+      data-invite-title="Invite family to {{ family_tin.name }}"
+      data-invite-access="{{ invite_access('family') }}">Invite Family</button>
+  </div>
 </div>
+{% if family_roster %}
+<dialog class="settings-dialog" id="view-family" aria-labelledby="view-family-title">
+  <div class="settings-row settings-heading">
+    <h2 id="view-family-title">{{ family_tin.name }} members</h2>
+    <button type="button" class="secondary icon-button" data-close-dialog aria-label="Close">&#215;</button>
+  </div>
+  <ul class="family-roster">
+    {% for member in family_roster %}
+    <li><span>{{ member.nickname }}</span><small>{{ 'Owner' if member.is_owner else 'Member' }}</small></li>
+    {% endfor %}
+  </ul>
+</dialog>
+{% endif %}
 {{ invite_dialog(true) }}
-{{ invite_link_panel(invite_link) }}
+{{ invite_link_panel(invite_link, invite_delivery) }}
 {% endif %}
 <a class="button full" href="{{ url_for('new_recipe', tin=family_tin.id if family_tin else none) }}">＋ Add Recipe</a>
 <div class="recipe-list">

@@ -216,7 +216,7 @@ class SharingTests(unittest.TestCase):
 
     def test_family_members_can_invite_and_new_users_can_join(self):
         home = self.owner.get("/").text
-        self.assertLess(home.index(">Family Tins</a>"), home.index(">Collections</a>"))
+        self.assertLess(home.index("data-family-invite-tab"), home.index(">Collections</a>"))
         self.assertNotIn("+ New Family Tin", home)
         self.assertIn("+ New Family Tin", self.owner.get("/?tab=family").text)
         self.assertEqual(self.post(
@@ -230,7 +230,12 @@ class SharingTests(unittest.TestCase):
             self.guest, "/settings/tin/1/invite", email="new@example.com",
         ).status_code, 403)
         family = self.guest.get("/?source=4").text
-        self.assertIn("Invite family", family)
+        self.assertIn("Invite Family", family)
+        self.assertIn("View Family", family)
+        self.assertIn("Sunday Tin members", family)
+        self.assertIn("<span>owner</span><small>Owner</small>", family)
+        self.assertIn("<span>guest</span><small>Member</small>", family)
+        self.assertNotIn("Sunday Tin members", self.other.get("/?source=4").text)
         self.assertIn('href="/recipe/new?tin=4"', family)
         self.assertIn('<option value="4" selected>', self.guest.get("/recipe/new?tin=4").text)
 
@@ -239,6 +244,8 @@ class SharingTests(unittest.TestCase):
         ).location, "/?source=4")
         confirmation = self.guest.get("/?source=4").text
         self.assertIn("Copy invite link", confirmation)
+        self.assertIn('href="mailto:new@example.com?', confirmation)
+        self.assertIn("Email invite", confirmation)
         link = re.search(r'class="invite-link" value="http://localhost(/invite/[^"]+)"', confirmation)[1]
         new = self.app.test_client()
         preview = new.get(link)
@@ -250,13 +257,26 @@ class SharingTests(unittest.TestCase):
         registered = self.post(new, "/register", nickname="New Baker",
                                email="new@example.com", password="test-password")
         self.assertEqual(registered.location, link)
-        self.assertEqual(self.post(new, link).location, "/?source=4")
-        self.assertIn("Invite family", new.get("/?source=4").text)
+        self.assertTrue(new.get("/settings/invitations/status").json["family_pending"])
+        self.assertIn('class="family-invite-badge">Invite', new.get("/").text)
+        inbox = new.get("/?tab=family").text
+        self.assertIn("Family Tin invitations", inbox)
+        self.assertIn("Invited by guest", inbox)
+        accept = re.search(r'action="(/settings/invitations/[^"]+/accept)"', inbox)[1]
+        self.assertEqual(self.post(new, accept).location, "/?source=4")
+        self.assertFalse(new.get("/settings/invitations/status").json["family_pending"])
+        self.assertIn("<span>New Baker</span><small>Member</small>", new.get("/?source=4").text)
         contribution = self.add_recipe(new, 4, "Family Brownies")
         self.assertIn("Family Brownies", self.owner.get(contribution).text)
         self.assertEqual(self.owner.get(f"{contribution}/edit").status_code, 403)
 
-        self.assertEqual(self.post(self.guest, endpoint, email="other@example.com").location, "/settings")
+        self.assertEqual(self.post(self.guest, endpoint, email="other@example.com", channel="text").location,
+                         "/settings")
+        text_confirmation = self.guest.get("/settings").text
+        self.assertIn('href="sms:?body=', text_confirmation)
+        self.assertIn("data-text-invite=", text_confirmation)
+        self.assertIn("Text invite", text_confirmation)
+        self.assertTrue(self.other.get("/settings/invitations/status").json["family_pending"])
         self.assertIn("Invited by guest", self.other.get("/settings").text)
         self.assertEqual(self.post(self.owner, "/settings/tin/4/remove/2").location, "/settings")
         self.assertFalse(self.other.get("/settings/invitations/status").json["pending"])
