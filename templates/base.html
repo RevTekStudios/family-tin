@@ -24,7 +24,10 @@
     <a class="settings-link" href="{{ url_for('settings') }}"
        data-invite-status="{{ url_for('invitation_status') }}"
        aria-label="{{ 'Settings, pending invitations' if has_invites else 'Settings' }}" title="Settings">
-      <span aria-hidden="true">⚙</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10 3h4l.5 2.5 2 .9 2.2-1.4 2.8 2.8-1.4 2.2.9 2 2.5.5v4l-2.5.5-.9 2 1.4 2.2-2.8 2.8-2.2-1.4-2 .9-.5 2.5h-4l-.5-2.5-2-.9-2.2 1.4-2.8-2.8 1.4-2.2-.9-2-2.5-.5v-4l2.5-.5.9-2-1.4-2.2 2.8-2.8 2.2 1.4 2-.9z" transform="translate(2.4 .4) scale(.8)"/>
+        <circle cx="12" cy="12" r="3.1"/>
+      </svg>
       <span class="invite-dot" aria-hidden="true"{% if not has_invites %} hidden{% endif %}></span>
     </a>
     {% endif %}

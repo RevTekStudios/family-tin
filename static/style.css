@@ -66,9 +66,9 @@ body {
   min-width: 44px; min-height: 44px;
   border: 1px solid #74512d; border-radius: 50%;
   background: var(--cream); color: var(--accent);
-  font: 2.65rem/1 system-ui, sans-serif;
   text-decoration: none;
 }
+.settings-link svg { display: block; width: 32px; height: 32px; }
 .invite-dot {
   position: absolute;
   inset: 0 0 auto auto;
