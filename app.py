@@ -9,6 +9,7 @@ from contextlib import closing
 from functools import wraps
 from pathlib import Path
 from urllib.parse import quote, urlencode
+from urllib.request import Request, urlopen
 
 from flask import (Flask, Response, abort, flash, g, redirect, render_template,
                    request, session, url_for)
@@ -508,6 +509,7 @@ def home():
     selected = next((tin for tin in tins if tin["id"] == source), None)
     family_tin = selected if selected and selected["kind"] == "family" else None
     family_roster = []
+    family_pending = []
     if family_tin:
         family_roster = db().execute(
             """SELECT u.nickname, u.id=t.owner AS is_owner
@@ -516,8 +518,17 @@ def home():
                ORDER BY is_owner DESC, u.nickname COLLATE NOCASE, u.id""",
             (family_tin["id"], user, user),
         ).fetchall()
+        if family_roster:
+            family_pending = db().execute(
+                """SELECT DISTINCT i.email FROM invites i
+                   LEFT JOIN invite_senders s ON s.token=i.token
+                   WHERE i.tin=? AND i.expires>=? AND (?=? OR s.user=?)
+                   ORDER BY i.email COLLATE NOCASE""",
+                (family_tin["id"], int(time.time()), family_tin["owner"], user, user),
+            ).fetchall()
     return render_template("home.html", recipes=recipes, tins=tins, query=query, tab=tab,
-                           source=source, family_tin=family_tin, family_roster=family_roster, **invite_flags,
+                           source=source, family_tin=family_tin, family_roster=family_roster,
+                           family_pending=family_pending, **invite_flags,
                            invite_link=session.pop("invite_link", None) if family_tin else None,
                            invite_delivery=session.pop("invite_delivery", None) if family_tin else None)
 
@@ -827,6 +838,13 @@ def create_invite(tin_id):
     channel = request.form.get("channel", "email")
     if channel not in ("email", "text"):
         abort(400, "Choose email or text.")
+    email_key = os.environ.get("FAMILY_TIN_RESEND_API_KEY") if channel == "email" else None
+    if email_key and one(
+        """SELECT COUNT(*) AS recent FROM invites i JOIN invite_senders s ON s.token=i.token
+           WHERE s.user=? AND i.expires>=?""",
+        user, int(time.time()) + 7 * 86400 - 3600,
+    )["recent"] >= 10:
+        abort(429, "Too many invitations. Try again later.")
     token = secrets.token_urlsafe(32)
     digest = hashlib.sha256(token.encode()).hexdigest()
     db().execute("INSERT INTO invites VALUES(?,?,?,?)", (digest, tin_id, email, int(time.time()) + 7 * 86400))
@@ -836,6 +854,34 @@ def create_invite(tin_id):
                                     _scheme="https" if app.config["SESSION_COOKIE_SECURE"] else None)
     message = ("You're invited to The Family Tin. Sign in or create an account using "
                f"{email} to join.\n\n{session['invite_link']}")
+    destination = url_for("home", source=tin_id) if (
+        tin["kind"] == "family" and request.form.get("return_to_tin") == "1"
+    ) else url_for("settings")
+    if email_key:
+        public_link = "https://familytin.revtekstudios.app" + url_for("invite", token=token)
+        delivery_request = Request("https://api.resend.com/emails", data=json.dumps({
+            "from": "The Family Tin <invite@revtekstudios.app>",
+            "to": [email],
+            "subject": "You're invited to The Family Tin",
+            "text": message.replace(session["invite_link"], public_link),
+        }).encode(), headers={
+            "Authorization": f"Bearer {email_key}",
+            "Content-Type": "application/json",
+            "Idempotency-Key": digest,
+            "User-Agent": "FamilyTin/1.0",
+        }, method="POST")
+        try:
+            with urlopen(delivery_request, timeout=5) as delivery:
+                if not 200 <= delivery.status < 300:
+                    raise OSError("Email request rejected")
+        except OSError:
+            app.logger.warning("Resend did not confirm the Family Tin invitation")
+            flash("Email sending couldn't be confirmed. The invitation is pending. You can share the link below.")
+        else:
+            session.pop("invite_link", None)
+            session.pop("invite_delivery", None)
+            flash("Invitation emailed. It will show as pending until they join.")
+            return redirect(destination)
     if channel == "email":
         draft = "mailto:" + quote(email, safe="@") + "?" + urlencode({
             "subject": "You're invited to The Family Tin", "body": message,
@@ -844,9 +890,7 @@ def create_invite(tin_id):
         draft = "sms:?" + urlencode({"body": message}, quote_via=quote)
     session["invite_delivery"] = {"channel": channel, "draft": draft,
                                   "message": message if channel == "text" else ""}
-    if tin["kind"] == "family" and request.form.get("return_to_tin") == "1":
-        return redirect(url_for("home", source=tin_id))
-    return redirect(url_for("settings"))
+    return redirect(destination)
 
 
 def pending_invitations():

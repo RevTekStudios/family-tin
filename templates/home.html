@@ -106,6 +106,14 @@
     <li><span>{{ member.nickname }}</span><small>{{ 'Owner' if member.is_owner else 'Member' }}</small></li>
     {% endfor %}
   </ul>
+  {% if family_pending %}
+  <h3>Pending invitations</h3>
+  <ul class="family-roster">
+    {% for invitation in family_pending %}
+    <li><span>{{ invitation.email }}</span><small>Pending</small></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
 </dialog>
 {% endif %}
 {{ invite_dialog(true) }}

@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from urllib.request import urlopen
 from uuid import uuid4
 
@@ -246,6 +246,9 @@ class SharingTests(unittest.TestCase):
         self.assertIn("Copy invite link", confirmation)
         self.assertIn('href="mailto:new@example.com?', confirmation)
         self.assertIn("Email invite", confirmation)
+        self.assertIn("<span>new@example.com</span><small>Pending</small>", confirmation)
+        self.assertIn("Pending invitations", self.owner.get("/?source=4").text)
+        self.assertNotIn("new@example.com", self.other.get("/?source=4").text)
         link = re.search(r'class="invite-link" value="http://localhost(/invite/[^"]+)"', confirmation)[1]
         new = self.app.test_client()
         preview = new.get(link)
@@ -265,6 +268,7 @@ class SharingTests(unittest.TestCase):
         accept = re.search(r'action="(/settings/invitations/[^"]+/accept)"', inbox)[1]
         self.assertEqual(self.post(new, accept).location, "/?source=4")
         self.assertFalse(new.get("/settings/invitations/status").json["family_pending"])
+        self.assertNotIn("Pending invitations", self.owner.get("/?source=4").text)
         self.assertIn("<span>New Baker</span><small>Member</small>", new.get("/?source=4").text)
         contribution = self.add_recipe(new, 4, "Family Brownies")
         self.assertIn("Family Brownies", self.owner.get(contribution).text)
@@ -281,6 +285,34 @@ class SharingTests(unittest.TestCase):
         self.assertEqual(self.post(self.owner, "/settings/tin/4/remove/2").location, "/settings")
         self.assertFalse(self.other.get("/settings/invitations/status").json["pending"])
         self.assertEqual(self.post(self.guest, endpoint, email="another@example.com").status_code, 403)
+
+    def test_automatic_email_invite_preserves_pending_invites_on_delivery_failure(self):
+        self.post(self.owner, "/settings/family", name="Sunday Tin")
+        endpoint = "/settings/tin/4/invite"
+        route = self.app.view_functions["create_invite"].__wrapped__
+        with patch.dict("os.environ", FAMILY_TIN_RESEND_API_KEY="test-key"):
+            send = MagicMock()
+            send.return_value.__enter__.return_value.status = 200
+            with patch.dict(route.__globals__, urlopen=send):
+                sent = self.post(self.owner, endpoint, email="guest@example.com")
+                sent = self.owner.get(sent.location)
+            request = send.call_args.args[0]
+            payload = json.loads(request.data)
+            self.assertEqual(payload["to"], ["guest@example.com"])
+            self.assertIn("https://familytin.revtekstudios.app/invite/", payload["text"])
+            self.assertIn("Invitation emailed", sent.text)
+            self.assertNotIn("mailto:", sent.text)
+
+            def fail(*_args, **_kwargs):
+                raise OSError("simulated unavailable provider")
+
+            with patch.dict(route.__globals__, urlopen=fail):
+                failed = self.post(self.owner, endpoint, email="other@example.com")
+                failed = self.owner.get(failed.location)
+            self.assertIn("couldn&#39;t be confirmed", failed.text)
+            self.assertIn("mailto:other@example.com?", failed.text)
+        self.assertTrue(self.guest.get("/settings/invitations/status").json["family_pending"])
+        self.assertTrue(self.other.get("/settings/invitations/status").json["family_pending"])
 
     @unittest.skipUnless(os.environ.get("FIREBASE_AUTH_EMULATOR_HOST"), "Firebase Auth emulator is not running")
     def test_firebase_registration_requires_verified_email(self):
