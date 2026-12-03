@@ -42,7 +42,7 @@
 </div>
 {% elif tab == 'family' %}
 {% if family_invitations %}
-<section class="panel">
+<section class="panel family-tins-panel">
   <h2>Family Tin invitations</h2>
   {% for invitation in family_invitations %}
   <div class="settings-row">
@@ -54,7 +54,7 @@
   {% endfor %}
 </section>
 {% endif %}
-<section class="panel">
+<section class="panel family-tins-panel">
   <div class="settings-row settings-heading">
     <h2>Family Tins</h2>
     <button type="button" class="secondary" data-open-dialog="new-tin" aria-haspopup="dialog">+ New Family Tin</button>
@@ -73,7 +73,7 @@
   {% if tin.id in member_tins and tin.owner != g.user.id %}
   <dialog class="settings-dialog" id="leave-family-{{ tin.id }}" aria-labelledby="leave-family-title-{{ tin.id }}">
     <h2 id="leave-family-title-{{ tin.id }}">Leave {{ tin.name }}?</h2>
-    <p>You?ll lose access to this Family Tin. Your contributions will stay with the family.</p>
+    <p>You&#8217;ll lose access to this Family Tin. Your contributions will stay with the family.</p>
     <form method="post" action="{{ url_for('leave', tin_id=tin.id) }}" class="family-tin-actions">
       {{ csrf() }}
       <input type="hidden" name="return_to_family" value="1">
@@ -142,7 +142,7 @@
   {% endif %}
   <a class="button" href="{{ url_for('new_recipe', tin=family_tin.id if family_tin else none) }}">+ Add Recipe</a>
 </div>
-<div class="recipe-list">
+<div class="recipe-list{% if tab == 'all' %} recipe-list-compact{% endif %}">
 {% for recipe in recipes %}
   <article class="recipe-card">
     <div><h2><a href="{{ url_for('recipe_page', recipe_id=recipe.id) }}">{{ recipe.name }}</a></h2>
