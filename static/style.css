@@ -353,6 +353,14 @@ small { display: block; }
   inset: 0 0 auto;
   height: 28%;
 }
+.tin-home-link {
+  position: absolute;
+  z-index: 1;
+  inset: 36% 15% auto;
+  height: max(25%, 44px);
+  border-radius: 8px;
+}
+.tin-home-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .open-tin .clasp { display: none; }
 .tin-well {
   position: absolute;

@@ -19,7 +19,7 @@
   {% block lid %}
   {% if open_tin %}
   <header class="lid">
-    <span class="visually-hidden">The Family Tin</span>
+    <a class="tin-home-link" href="{{ url_for('home', tab='all') }}"><span class="visually-hidden">The Family Tin: All Recipes</span></a>
     {% if request.endpoint == 'home' %}
     <a class="settings-link" href="{{ url_for('settings') }}"
        data-invite-status="{{ url_for('invitation_status') }}"
