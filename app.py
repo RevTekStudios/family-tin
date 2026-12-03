@@ -448,7 +448,7 @@ def forgot_password():
         except (AuthError, OSError) as error:
             if str(error) != "EMAIL_NOT_FOUND":
                 app.logger.warning("Password reset delivery could not be confirmed")
-        flash("If your account can be reset, you’ll receive an email with a reset link.")
+        flash("If your account can be reset, you’ll receive an email with a reset link. If you don’t see it, check your spam or junk folder.")
         return redirect(url_for("login"))
     return render_template("auth.html", reset_password=True)
 
