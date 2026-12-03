@@ -141,6 +141,77 @@ fieldset, .panel { border: 1px solid #b59569; border-radius: 9px; padding: 13px;
 .google-button svg { width: 20px; height: 20px; flex: none; }
 .google-button:disabled { opacity: .55; cursor: default; }
 #google-sign-in-status { margin-top: 8px; }
+.tin:not(.open-tin) .login-card {
+  width: min(calc(100% - 12px), 420px);
+  margin-top: 0;
+  padding: clamp(16px, 5vw, 25px);
+  border-radius: 17px;
+  background: linear-gradient(145deg, #fbefd8, #fff6e4 55%, #f7e9cf);
+  box-shadow: inset 0 0 20px #ab79431a;
+}
+.login-card .auth-tin { margin: 0 -8px 20px; }
+.login-card .tin-cover { width: 100%; }
+.closed .login-card .auth-tin h1 { font-size: clamp(1.15rem, 7vw, 2rem); }
+.login-card #auth-credentials > label:not(.check) { font-weight: 700; }
+.login-card .check { min-height: 28px; font-size: .9rem; }
+.login-card .login-submit { font-weight: 700; font-size: 1.35rem; }
+.login-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 20px 0 12px;
+  font-weight: 700;
+}
+.login-divider::before, .login-divider::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid #a8804d;
+}
+.login-methods {
+  --method-gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--method-gap);
+}
+.login-methods > .google-sign-in {
+  grid-area: 1 / 1;
+  align-self: start;
+  z-index: 1;
+}
+.login-methods > .login-phone {
+  grid-area: 1 / 1 / auto / -1;
+  margin: 0;
+}
+.login-method {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 72px;
+  padding: 6px;
+  border: 1px solid #a8804d;
+  border-radius: 11px;
+  background: #fffaf0;
+  color: var(--ink);
+  font-weight: 700;
+  cursor: pointer;
+}
+.login-phone > summary {
+  width: calc((100% - var(--method-gap)) / 2);
+  margin-left: auto;
+  list-style: none;
+}
+.login-phone > summary::-webkit-details-marker { display: none; }
+.login-phone > summary svg { width: 21px; height: 21px; color: var(--accent); }
+.login-phone[open] > summary { background: var(--cream); border-color: var(--accent); }
+.login-phone > p { margin-top: 12px; }
+.login-phone > p:empty { display: none; }
+.login-method:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.login-phone-note { margin: 10px 0 0; font-size: .9rem; }
+.login-card .auth-links { margin-top: 23px; }
+.login-card .auth-links a { font-weight: 700; }
 .icon-button { width: 44px; padding: 0; font-size: 1.4rem; }
 .icon-button svg {
   width: 20px;

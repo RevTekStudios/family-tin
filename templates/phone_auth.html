@@ -1,8 +1,15 @@
 {% from 'forms.html' import csrf %}
 {% macro phone_auth(link=false) %}
-<details class="panel" data-phone-auth data-config="{{ config.GOOGLE_SIGN_IN | tojson | forceescape }}"
+<details class="{{ 'panel' if link else 'login-phone' }}" data-phone-auth data-config="{{ config.GOOGLE_SIGN_IN | tojson | forceescape }}"
          {% if link %}data-uid="{{ g.user.firebase_uid }}" data-email="{{ g.user.email }}"{% endif %}>
-  <summary>{{ 'Link a phone number' if link else 'Sign in with phone' }}</summary>
+  {% if link %}
+  <summary>Link a phone number</summary>
+  {% else %}
+  <summary class="login-method" aria-label="Sign in with phone" aria-describedby="login-phone-note">
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.24 11 11 0 0 0 3.5.56 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1 11 11 0 0 0 .56 3.5 1 1 0 0 1-.25 1z"/></svg>
+    Phone
+  </summary>
+  {% endif %}
   {% if link %}
   <form class="stack" data-phone-reauth>
     <p>Confirm your account before linking a phone number.</p>
@@ -12,11 +19,9 @@
       <button type="button" class="secondary" data-phone-google disabled>Confirm with Google</button>
     </div>
   </form>
-  {% else %}
-  <p>Use a phone number you’ve linked in Settings.</p>
   {% endif %}
   <form class="stack" data-phone-send{% if link %} hidden{% endif %}>
-    <label>Phone number <input type="tel" autocomplete="tel" maxlength="24" placeholder="+1 555 010 1234" required></label>
+    <label>Phone number <input type="tel" autocomplete="tel" maxlength="24" {% if not link %}value="+1"{% endif %} placeholder="+1 555 010 1234" required></label>
     <div data-phone-recaptcha></div>
     <button disabled>Text me a code</button>
   </form>
