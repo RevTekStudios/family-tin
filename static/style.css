@@ -61,7 +61,7 @@ body {
   filter: var(--tin-filter, none);
 }
 .settings-link {
-  position: absolute; inset: 8% 5% auto auto;
+  position: absolute; inset: 12% 7% auto auto;
   display: grid; place-items: center;
   min-width: 44px; min-height: 44px;
   border: 1px solid #74512d; border-radius: 50%;
