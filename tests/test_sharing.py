@@ -324,6 +324,32 @@ class SharingTests(unittest.TestCase):
         self.assertTrue(self.guest.get("/settings/invitations/status").json["family_pending"])
         self.assertTrue(self.other.get("/settings/invitations/status").json["family_pending"])
 
+    def test_password_reset_uses_dedicated_sender_and_generic_confirmation(self):
+        app = self.load_app("firebase")
+        client = app.test_client()
+        client.get("/forgot-password")
+        reset_link = "https://family-tin.firebaseapp.com/__/auth/action?mode=resetPassword"
+        route = app.view_functions["forgot_password"]
+        with patch.dict("os.environ", FAMILY_TIN_RESEND_API_KEY="fake-key",
+                        FAMILY_TIN_RESET_EMAIL_PROJECT="family-tin"):
+            with patch("firebase_auth.FirebaseAuth.generate_password_reset_link", return_value=reset_link):
+                send = MagicMock()
+                send.return_value.__enter__.return_value.status = 200
+                with patch.dict(route.__globals__, urlopen=send):
+                    response = self.post(client, "/forgot-password", email="test@example.com")
+            self.assertEqual(response.location, "/login")
+            self.assertIn("If your account can be reset", client.get("/login").text)
+            payload = json.loads(send.call_args.args[0].data)
+            self.assertEqual(payload["from"], "The Family Tin <messages@revtekstudios.app>")
+            self.assertEqual(payload["to"], ["test@example.com"])
+            self.assertIn(reset_link, payload["text"])
+            with patch("firebase_auth.FirebaseAuth.generate_password_reset_link",
+                       side_effect=route.__globals__["AuthError"]("EMAIL_NOT_FOUND")):
+                with patch.dict(route.__globals__, urlopen=send):
+                    self.post(client, "/forgot-password", email="missing@example.com")
+            self.assertIn("If your account can be reset", client.get("/login").text)
+            self.assertEqual(send.call_count, 1)
+
     @unittest.skipUnless(os.environ.get("FIREBASE_AUTH_EMULATOR_HOST"), "Firebase Auth emulator is not running")
     def test_firebase_registration_requires_verified_email(self):
         app = self.load_app("firebase-emulator")

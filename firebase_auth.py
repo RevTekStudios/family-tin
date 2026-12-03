@@ -69,6 +69,31 @@ class FirebaseAuth:
     def send_verification(self, account):
         self.request("sendOobCode", requestType="VERIFY_EMAIL", idToken=account["idToken"])
 
+    def generate_password_reset_link(self, email, project):
+        from google.auth import default
+        from google.auth.exceptions import GoogleAuthError
+        from google.auth.transport.requests import AuthorizedSession
+        from requests import RequestException
+
+        try:
+            credentials, _ = default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+            with AuthorizedSession(credentials) as client:
+                response = client.post(
+                    f"https://identitytoolkit.googleapis.com/v1/projects/{project}/accounts:sendOobCode",
+                    json={"requestType": "PASSWORD_RESET", "email": email,
+                          "returnOobLink": True, "continueUrl": "https://familytin.revtekstudios.app/login"},
+                    timeout=5,
+                )
+            result = response.json()
+            if not response.ok:
+                code = result.get("error", {}).get("message", "").split(" ", 1)[0]
+                raise AuthError("EMAIL_NOT_FOUND" if code == "EMAIL_NOT_FOUND" else "UNAVAILABLE")
+            if not result.get("oobLink"):
+                raise AuthError("UNAVAILABLE")
+            return result["oobLink"]
+        except (GoogleAuthError, RequestException, ValueError):
+            raise AuthError("UNAVAILABLE") from None
+
     def send_password_reset(self, email):
         self.request("sendOobCode", requestType="PASSWORD_RESET", email=email)
 

@@ -406,6 +406,23 @@ def logout():
     return redirect(url_for("login"))
 
 
+def send_resend_email(key, sender, recipient, subject, message, idempotency_key):
+    delivery_request = Request("https://api.resend.com/emails", data=json.dumps({
+        "from": f"The Family Tin <{sender}@revtekstudios.app>",
+        "to": [recipient],
+        "subject": subject,
+        "text": message,
+    }).encode(), headers={
+        "Authorization": f"Bearer {key}",
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotency_key,
+        "User-Agent": "FamilyTin/1.0",
+    }, method="POST")
+    with urlopen(delivery_request, timeout=5) as delivery:
+        if not 200 <= delivery.status < 300:
+            raise OSError("Email request rejected")
+
+
 @app.route("/forgot-password", methods=["GET", "POST"])
 def forgot_password():
     if not firebase_auth:
@@ -413,12 +430,24 @@ def forgot_password():
     if g.user:
         return redirect(url_for("home"))
     if request.method == "POST":
+        email = email_address()
+        email_key = os.environ.get("FAMILY_TIN_RESEND_API_KEY")
+        project = os.environ.get("FAMILY_TIN_RESET_EMAIL_PROJECT")
         try:
-            firebase_auth.send_password_reset(email_address())
-        except AuthError as error:
-            if str(error) == "UNAVAILABLE":
-                flash("Password reset is temporarily unavailable. Try again.")
-                return redirect(url_for("forgot_password"))
+            if email_key and project and auth_mode == "firebase":
+                link = firebase_auth.generate_password_reset_link(email, project)
+                send_resend_email(
+                    email_key, "messages", email, "Reset your Family Tin password",
+                    "We received a request to reset your Family Tin password.\n\n"
+                    f"Choose a new password: {link}\n\n"
+                    "If you didn't request this, you can ignore this message.",
+                    hashlib.sha256(link.encode()).hexdigest(),
+                )
+            else:
+                firebase_auth.send_password_reset(email)
+        except (AuthError, OSError) as error:
+            if str(error) != "EMAIL_NOT_FOUND":
+                app.logger.warning("Password reset delivery could not be confirmed")
         flash("If your account can be reset, you’ll receive an email with a reset link.")
         return redirect(url_for("login"))
     return render_template("auth.html", reset_password=True)
@@ -883,21 +912,9 @@ def send_invitation(tin_id, email, channel, destination):
                f"{email} to join.\n\n{session['invite_link']}")
     if email_key:
         public_link = "https://familytin.revtekstudios.app" + url_for("invite", token=token)
-        delivery_request = Request("https://api.resend.com/emails", data=json.dumps({
-            "from": "The Family Tin <invite@revtekstudios.app>",
-            "to": [email],
-            "subject": "You're invited to The Family Tin",
-            "text": message.replace(session["invite_link"], public_link),
-        }).encode(), headers={
-            "Authorization": f"Bearer {email_key}",
-            "Content-Type": "application/json",
-            "Idempotency-Key": digest,
-            "User-Agent": "FamilyTin/1.0",
-        }, method="POST")
         try:
-            with urlopen(delivery_request, timeout=5) as delivery:
-                if not 200 <= delivery.status < 300:
-                    raise OSError("Email request rejected")
+            send_resend_email(email_key, "invite", email, "You're invited to The Family Tin",
+                              message.replace(session["invite_link"], public_link), digest)
         except OSError:
             app.logger.warning("Resend did not confirm the Family Tin invitation")
             flash("Email sending couldn't be confirmed. The invitation is pending. You can share the link below.")
