@@ -4,7 +4,6 @@
 {% block body %}
 <h1 class="visually-hidden">The Family Tin</h1>
 {% if tab in ('all', 'favorites') %}
-<button type="button" class="secondary" data-open-dialog="recipe-search" aria-haspopup="dialog">Search</button>
 <dialog class="settings-dialog" id="recipe-search" aria-labelledby="recipe-search-title">
   <div class="settings-row settings-heading">
     <h2 id="recipe-search-title">Search recipes</h2>
@@ -129,6 +128,7 @@
 {{ invite_link_panel(invite_link, invite_delivery) }}
 {% endif %}
 <div class="recipe-toolbar">
+  {% if tab in ('all', 'favorites') %}<button type="button" class="secondary" data-open-dialog="recipe-search" aria-haspopup="dialog">Search</button>{% endif %}
   {% if tab == 'all' %}
   <form method="get" action="{{ url_for('home') }}">
     <input type="hidden" name="tab" value="{{ tab }}">
