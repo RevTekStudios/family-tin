@@ -528,7 +528,8 @@ def home():
     ).fetchall()
     family_tins = [tin for tin in tins if tin["kind"] == "family"]
     if tab == "family":
-        return render_template("home.html", tab=tab, family_tins=family_tins,
+        member_tins = {item["tin"] for item in db().execute("SELECT tin FROM members WHERE user=?", (user,))}
+        return render_template("home.html", tab=tab, family_tins=family_tins, member_tins=member_tins,
                                family_invitations=family_invitations, **invite_flags)
     recipes = visible_recipes(user)
     if source is not None:
@@ -1022,13 +1023,16 @@ def remove_access(tin_id, user_id):
 @signed_in
 def leave(tin_id):
     tin = tin_access(tin_id)
-    if not tin or tin["kind"] != "family" or tin["owner"] == g.user["id"]:
-        abort(403, "Transfer ownership before leaving.")
+    if not tin or tin["kind"] != "family" or tin["member"] is None or tin["owner"] == g.user["id"]:
+        abort(403, "Only members can leave. Owners must transfer ownership first.")
     db().execute("DELETE FROM members WHERE tin=? AND user=?", (tin_id, g.user["id"]))
     db().execute("DELETE FROM invites WHERE tin=? AND token IN(SELECT token FROM invite_senders WHERE user=?)",
                  (tin_id, g.user["id"]))
     db().execute("DELETE FROM transfers WHERE tin=? AND recipient=?", (tin_id, g.user["id"]))
     db().commit()
+    if request.form.get("return_to_family") == "1":
+        flash(f"You left {tin['name']}.")
+        return redirect(url_for("home", tab="family"))
     return redirect(url_for("settings"))
 
 

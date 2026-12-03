@@ -74,8 +74,26 @@
   {% for tin in family_tins %}
   <div class="settings-row">
     <strong>{{ tin.name }}</strong>
-    <a class="button secondary" href="{{ url_for('home', source=tin.id) }}" aria-label="Open {{ tin.name }}">Open tin</a>
+    <div class="family-tin-actions">
+      <a class="button secondary" href="{{ url_for('home', source=tin.id) }}" aria-label="Open {{ tin.name }}">Open tin</a>
+      {% if tin.id in member_tins and tin.owner != g.user.id %}
+      <button type="button" class="secondary" data-open-dialog="leave-family-{{ tin.id }}"
+              aria-haspopup="dialog" aria-label="Leave Family: {{ tin.name }}">Leave Family</button>
+      {% endif %}
+    </div>
   </div>
+  {% if tin.id in member_tins and tin.owner != g.user.id %}
+  <dialog class="settings-dialog" id="leave-family-{{ tin.id }}" aria-labelledby="leave-family-title-{{ tin.id }}">
+    <h2 id="leave-family-title-{{ tin.id }}">Leave {{ tin.name }}?</h2>
+    <p>You?ll lose access to this Family Tin. Your contributions will stay with the family.</p>
+    <form method="post" action="{{ url_for('leave', tin_id=tin.id) }}" class="family-tin-actions">
+      {{ csrf() }}
+      <input type="hidden" name="return_to_family" value="1">
+      <button type="button" class="secondary" data-close-dialog autofocus>Cancel</button>
+      <button type="submit">Leave Family</button>
+    </form>
+  </dialog>
+  {% endif %}
   {% else %}
   <p>Start a Family Tin to share recipes and invite family.</p>
   {% endfor %}

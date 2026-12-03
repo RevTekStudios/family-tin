@@ -209,7 +209,13 @@ class SharingTests(unittest.TestCase):
         self.assertEqual(self.post(self.owner, "/settings/tin/4/transfer", recipient=2).location, "/settings")
         self.assertEqual(self.post(self.other, "/settings/tin/4/accept").status_code, 403)
         self.assertEqual(self.post(self.guest, "/settings/tin/4/accept").location, "/settings")
-        self.assertEqual(self.post(self.owner, "/settings/tin/4/leave").location, "/settings")
+        families = self.owner.get("/?tab=family").text
+        self.assertIn("Leave Family", families)
+        self.assertIn("Your contributions will stay with the family.", families)
+        self.assertNotIn('data-open-dialog="leave-family-4"', self.guest.get("/?tab=family").text)
+        self.assertEqual(self.post(self.owner, "/settings/tin/4/leave", return_to_family="1").location,
+                         "/?tab=family")
+        self.assertNotIn('data-open-dialog="leave-family-4"', self.owner.get("/?tab=family").text)
         self.assertEqual(self.owner.get(owner_recipe).status_code, 404)
         self.assertIn("Sunday Soup", self.guest.get(owner_recipe).text)
         self.assertIn("Sunday Bread", self.guest.get(guest_recipe).text)
