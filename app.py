@@ -167,7 +167,7 @@ def template_context():
 
 @app.before_request
 def load_user():
-    if request.endpoint in {"static", "health", "privacy_policy", "account_deletion_request"}:
+    if request.endpoint in {"static", "health", "privacy_policy", "terms_of_service", "account_deletion_request"}:
         return
     if request.method == "POST":
         token = session.get("csrf")
@@ -1077,6 +1077,11 @@ def accept_transfer(tin_id):
 @app.get("/privacy")
 def privacy_policy():
     return app.send_static_file("privacy.html")
+
+
+@app.get("/ToS")
+def terms_of_service():
+    return app.send_static_file("terms.html")
 
 
 @app.get("/account-deletion")
